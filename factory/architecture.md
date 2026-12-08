@@ -17,10 +17,10 @@ tracewerk/                          # Branch: main
 │   ├── roles/                      # 11 role cards (YAML mounts + <= 40 lines)
 │   └── skills/<name>/SKILL.md      # 21 progressive skills (<= 150 lines) + schema.json
 ├── .github/                        # Control plane: issue forms, CODEOWNERS, 5 CI workflows
-├── specs/                          # Single :ro contract (HLR, reqs, glossary, spec, ADRs, lock)
+├── specs/                          # Single read-only contract (HLR, reqs, glossary, spec, ADRs, lock)
 ├── factory/                        # Deterministic engine (Python / uv), containers, config, registries
-├── product/                        # App code + unit tests (implementer :rw; empty until sign-off)
-└── tests/component/                # Independent component tests (implementer :ro, executable)
+├── product/                        # App code + unit tests (writable for implementer; empty until sign-off)
+└── tests/component/                # Independent component tests (read-only for implementer, executable)
 
 Branch holdout/main                 # Orphan branch with zero shared Git history
 ├── manifest.yaml                   # test_id -> req_ids (at least 30% HLR-only)
@@ -28,106 +28,163 @@ Branch holdout/main                 # Orphan branch with zero shared Git history
 ```
 
 ### Why This Layout
-- **No `docs/` graveyard and no log bloat in Git:** ADRs live in `specs/adr/` inside the single `:ro` contract. Telemetry and release snapshots go to GitHub Actions and Release Artifacts.
+- **No `docs/` graveyard and no log bloat in Git:** ADRs live in `specs/adr/` inside the single read-only contract. Telemetry and release snapshots go to GitHub Actions and Release Artifacts.
 - **Structured YAML/JSON over prose:** `hlr.yaml`, `requirements.yaml`, `glossary.yaml`, `roles.toml`, `budgets.toml`, and `ratchet.json` are short and 100% machine-validated.
-- **Physical isolation in one repo:** Only the host orchestrator (`factory`) holds `.git` and `GH_TOKEN`. Every Rootless Podman container runs hardened (`--read-only`, `--cap-drop=ALL`, `--security-opt=no-new-privileges`) on a `.git`-free snapshot with strict `:ro` and `:rw` mounts. Hidden paths do not exist inside the container.
+- **Physical isolation in one repo:** Only the host orchestrator (`factory`) holds `.git` and `GH_TOKEN`. Every Rootless Podman container runs hardened (`--read-only`, `--cap-drop=ALL`, `--security-opt=no-new-privileges`) on a `.git`-free snapshot with strict read-only and read-write mounts. Hidden paths do not exist inside the container.
 
 ## 2. Roles, Model Independence, and Interactions
 
 ![Factory roles, model independence, gates, and feedback loops](assets/roles-and-loops.png)
 
-Hard rule: **Author != Verifier != Merger**, and **builder model family != verifier and test-author model family** (enforced by `factory validate` from `factory/config/roles.toml`). `AgentAdapter` lets you switch any role to `claude` or `codex` in `factory/config/roles.toml` with zero code changes.
+Hard rule: **Author != Verifier != Merger**, and **builder model family != verifier and test-author model family** (enforced by `factory validate` from `factory/config/roles.toml`). Model tiers balance both `agy` quota pools (Gemini 4 Hydrogen/Neon and Claude 5.5 Sonnet/Opus), reserving Opus and high-thinking tiers for rare, high-leverage gates. `AgentAdapter` lets you switch any role to `claude` or `codex` in `factory/config/roles.toml` with zero code changes.
 
 ### Human Operator
-- **Filled by:** Human (single operator today; boundaries scale to a team).
-- **Goal:** Own product intent, resolve conflicts, and sign off high-leverage gates.
-- **What it does:** Writes `specs/hlr.yaml`, answers grilling questions, signs Gate 1 (baseline freeze) and Gate 4 (release), and resolves `gate:halt` or `type:clarification` escalations.
-- **Skills used:** None (human judgment).
-- **Boundaries:** Full access to all branches, `CODEOWNERS` paths, and GitHub environment approvals.
+
+**Owner:** Human (single operator today; boundaries scale to a team) · **Skills:** None (human judgment)
+
+Owns product intent, settles design trade-offs, resolves spec conflicts, and signs off high-leverage gates. Writes `specs/hlr.yaml`, answers grilling questions, freezes baselines at Gate 1, approves releases at Gate 4, and resolves `gate:halt` or `type:clarification` escalations.
+
+| Path | Access | Why |
+| --- | --- | --- |
+| `specs/hlr.yaml`, protected `CODEOWNERS` paths | Read / Write | Only humans define high-level intent and approve governance changes |
+| All branches and GitHub environments | Full access | Holds final sign-off authority on baselines, overrides, and releases |
 
 ### Coordinator, Gates, and Second-Line CI
-- **Filled by:** Deterministic software (`factory` Python CLI + GitHub Actions, zero AI).
-- **Goal:** Guarantee repeatability, isolation, path guards, and metric floors without trusting any LLM.
-- **What it does:** Stages `.git`-free workspaces, launches hardened Podman containers, verifies diffs against `mount_rw`, locks baselines with SHA-256, runs `pr-gate.yml`, `ci.yml`, `nightly.yml`, and `release.yml`, enforces 3-strikes HALT, and triggers auto-merge.
-- **Skills used:** None (pure deterministic code).
-- **Boundaries:** Sole holder of `.git` and `GH_TOKEN` on host and CI.
 
-### `specifier`
-- **Filled by:** Agent (`agy` / Gemini 4, Model Family A).
-- **Goal:** Turn high-level human intent into a complete, unambiguous, testable specification.
-- **What it does:** Interviews the human branch-by-branch in one continuous context, then writes the glossary, ADRs, derived atomic requirements, and `specs/spec.md`.
-- **Skills used:** `grill-me`, `write-adr`, `derive-requirements`, `write-spec`.
-- **Boundaries:** `:ro` on `specs/hlr.yaml` and `baseline.lock.json`; `:rw` on `glossary.yaml`, `adr/`, `requirements.yaml`, `spec.md`; hidden `product/`, `tests/component/`, `holdout/`.
+**Owner:** Deterministic software (`factory` Python CLI + GitHub Actions, no AI) · **Skills:** None (pure code)
 
-### `spec-auditor`
-- **Filled by:** Agent (`agy` / Claude 5.5, Model Family B).
-- **Goal:** Catch contradictions, missing non-goals, and untestable wording before baseline freeze.
-- **What it does:** Audits `specs/hlr.yaml` before grilling and cross-checks all `specs/` files before Gate 1 without editing anything or resolving conflicts alone.
-- **Skills used:** `review-hlr`, `consistency-check`.
-- **Boundaries:** `:ro` on `specs/`; writes nothing; hidden `product/`, `tests/component/`, `holdout/`.
+Guarantees isolation, repeatability, path guards, and metric floors without trusting any LLM. Stages `.git`-free workspaces, runs hardened Podman containers, verifies diffs, locks baselines with SHA-256, runs all CI workflows, enforces 3-strikes HALT, and triggers auto-merge.
 
-### `ticket-slicer`
-- **Filled by:** Agent (`agy` / Gemini 4, Model Family A).
-- **Goal:** Break a frozen baseline into small, vertical, independently testable GitHub tickets.
-- **What it does:** Cuts the first ticket as an end-to-end tracer bullet and slices all remaining requirements into an acyclic dependency graph (DAG) with tight `allowed_paths`.
-- **Skills used:** `slice-tickets`.
-- **Boundaries:** `:ro` on `specs/`; writes nothing (emits validated JSON for GitHub issues); hidden `product/`, `tests/component/`, `holdout/`.
+| Path | Access | Why |
+| --- | --- | --- |
+| `.git`, `GH_TOKEN`, all branches | Full access (host/CI only) | Isolates Git history and credentials outside every agent container |
+| `specs/baseline.lock.json`, `factory/config/ratchet.json` | Read / Write | Computes tamper-proof SHA-256 locks and raises metric floors automatically |
 
-### `planner`
-- **Filled by:** Agent (`agy` / Gemini 4, Model Family A).
-- **Goal:** Give the implementer a minimal, file-exact test-first plan in a fresh context.
-- **What it does:** First compacts relevant code paths and invariants from `product/`, then plans exact `red` ticket tests, target edits, and verification commands.
-- **Skills used:** `research-codebase`, `plan-ticket`.
-- **Boundaries:** `:ro` on `specs/`, `product/`, `tests/component/`; writes nothing; hidden `holdout/`.
+### Specifier (`specifier`)
 
-### `implementer`
-- **Filled by:** Agent (`agy` / Gemini 4, Model Family A).
-- **Goal:** Deliver one vertical slice cleanly inside `product/` using ticket-level test-first.
-- **What it does:** Writes failing ticket tests first, builds the implementation, diagnoses unexpected failures via root-cause debugging, and proves fresh green results before handoff.
-- **Skills used:** `implement-ticket`, `systematic-debugging`, `verification-before-completion`.
-- **Boundaries:** `:ro` on `specs/` and `tests/component/`; `:rw` on `product/` only; hidden `holdout/` and `.git`.
+**Owner:** Agent (`agy` / `gemini-4-neon-xhigh`, Model Family A) · **Skills:** `grill-me`, `write-adr`, `derive-requirements`, `write-spec`
 
-### `reviewer`
-- **Filled by:** Agent (`agy` / Claude 5.5, Model Family B).
-- **Goal:** Independently gate every PR before auto-merge so no spec drift or weak tests reach `main`.
-- **What it does:** Runs a strict two-stage review (Stage 1 spec compliance, Stage 2 code and test quality) and emits structured approval or exact file/line findings.
-- **Skills used:** `review-pr`.
-- **Boundaries:** `:ro` on `specs/`, `product/`, `tests/component/`; writes nothing; hidden `holdout/`.
+Turns high-level human intent into a complete, unambiguous, testable specification. Interviews the human branch-by-branch in one continuous context, then writes the glossary, ADRs, derived atomic requirements, and `specs/spec.md`.
 
-### `component-test-author`
-- **Filled by:** Agent (`agy` / Claude 5.5, Model Family B).
-- **Goal:** Build independent black-box component tests that the implementer can run but never alter.
-- **What it does:** Writes executable interface tests in `tests/component/` strictly from `specs/` covering happy paths, boundaries, error codes, and determinism, tagged with `REQ-IDs`.
-- **Skills used:** `write-component-tests`, `verification-before-completion`.
-- **Boundaries:** `:ro` on `specs/`; `:rw` on `tests/component/`; hidden `product/` and `holdout/`.
+| Path | Access | Why |
+| --- | --- | --- |
+| `specs/hlr.yaml`, `specs/baseline.lock.json` | Read-only | Agents must never alter human-authored high-level intent or frozen locks |
+| `specs/glossary.yaml`, `specs/adr/`, `specs/requirements.yaml`, `specs/spec.md` | Read / Write | Owns authoring of the detailed contract from settled grilling decisions |
+| `product/`, `tests/component/`, `holdout/` | Hidden | Keeps specification clean from implementation details and locked tests |
 
-### `holdout-test-author`
-- **Filled by:** Agent (`agy` / Claude 5.5, Model Family B).
-- **Goal:** Build locked end-to-end acceptance tests that prevent reward-hacking.
-- **What it does:** Writes E2E user tests on orphan branch `holdout/main` (at least 30% derived from `specs/hlr.yaml` alone) and maintains `holdout/manifest.yaml`.
-- **Skills used:** `write-holdout-tests`, `verification-before-completion`.
-- **Boundaries:** `:ro` on `specs/`; `:rw` on `holdout/`; hidden `product/` and `tests/component/`.
+### Spec Auditor (`spec-auditor`)
 
-### `defect-analyst`
-- **Filled by:** Agent (`agy` / Claude 5.5, Model Family B).
-- **Goal:** Ensure every post-integration bug triggers a double fix in both product and factory.
-- **What it does:** Triages incoming defects (`duplicate`, `user-error`, `bugfix`, `req-change`), finds the primary escape cause, updates `error-classes.yaml` and `experiments.yaml`, and proposes a code validator or pruned rule.
-- **Skills used:** `triage-defect`, `escape-analysis`, `rule-hygiene`.
-- **Boundaries:** `:ro` on `specs/`, `product/`, `tests/component/`, `factory/`; `:rw` on `factory/registry/`; hidden `holdout/`.
+**Owner:** Agent (`agy` / `claude-opus-5-5-high`, Model Family B) · **Skills:** `review-hlr`, `consistency-check`
 
-### `role-auditor`
-- **Filled by:** Agent (`agy` / Claude 5.5, Model Family B).
-- **Goal:** Prevent silent architectural, test, operational, and governance rot over years of maintenance.
-- **What it does:** Audits the project across 5 perspectives (max 5 findings per run) and classifies surviving mutation-test mutants into real test gaps vs equivalent mutants.
-- **Skills used:** `role-audit`, `mutation-audit`, `rule-hygiene`.
-- **Boundaries:** `:ro` on `specs/`, `product/`, `tests/component/`, `factory/`, `.agents/`; writes nothing; hidden `holdout/`.
+Catches contradictions, missing non-goals, and untestable wording before baseline freeze. Audits `specs/hlr.yaml` before grilling and cross-checks all `specs/` files before Gate 1 using a second model family.
 
-### `exploratory-qa` (Optional)
-- **Filled by:** Agent (`agy` / Gemini 4 Carbon, Model Family A).
-- **Goal:** Catch real usability gaps and edge-case crashes on release candidates before users do.
-- **What it does:** Exercises the built release artifact like a hostile end user without reading source code and files reproducible defect or enhancement reports.
-- **Skills used:** `exploratory-qa`.
-- **Boundaries:** `:ro` on `specs/hlr.yaml` and `specs/spec.md` plus built binary; writes nothing; hidden `product/`, `tests/component/`, `holdout/`.
+| Path | Access | Why |
+| --- | --- | --- |
+| `specs/` | Read-only | Audits the complete contract without silently rewriting or resolving conflicts |
+| `product/`, `tests/component/`, `holdout/` | Hidden | Spec quality must stand on its own without peeking at code or tests |
+
+### Ticket Slicer (`ticket-slicer`)
+
+**Owner:** Agent (`agy` / `gemini-4-neon-medium`, Model Family A) · **Skills:** `slice-tickets`
+
+Breaks a frozen baseline into small, vertical, independently testable GitHub tickets. Cuts the first slice as an end-to-end tracer bullet and emits an acyclic dependency graph (DAG) with tight `allowed_paths`.
+
+| Path | Access | Why |
+| --- | --- | --- |
+| `specs/` | Read-only | Slices strictly from the frozen contract and emits validated ticket JSON |
+| `product/`, `tests/component/`, `holdout/` | Hidden | Prevents horizontal code-shaped slicing or leaking holdout scenarios |
+
+### Planner (`planner`)
+
+**Owner:** Agent (`agy` / `gemini-4-neon-high`, Model Family A) · **Skills:** `research-codebase`, `plan-ticket`
+
+Prepares a minimal, file-exact test-first plan for one ticket in a fresh context. First compacts relevant code paths and invariants from `product/`, then specifies exact `red` ticket tests, target edits, and verification commands.
+
+| Path | Access | Why |
+| --- | --- | --- |
+| `specs/`, `product/`, `tests/component/` | Read-only | Reads existing interfaces and contracts without writing premature code |
+| `holdout/` | Hidden | Plans must never tailor code to locked acceptance tests |
+
+### Implementer (`implementer`)
+
+**Owner:** Agent (`agy` / `gemini-4-neon-high`, Model Family A) · **Skills:** `implement-ticket`, `systematic-debugging`, `verification-before-completion`
+
+Delivers one vertical slice inside `product/` using ticket-level test-first discipline. Writes failing ticket tests first, builds the implementation, uses systematic root-cause debugging on failure, and proves fresh green results before handoff.
+
+| Path | Access | Why |
+| --- | --- | --- |
+| `specs/`, `tests/component/` | Read-only | Must follow the contract and run component tests without altering them |
+| `product/` | Read / Write | Scoped strictly to product source code and unit tests |
+| `holdout/`, `.git` | Hidden | Prevents test cheating, reward-hacking, and Git history leaks |
+
+### PR Reviewer (`reviewer`)
+
+**Owner:** Agent (`agy` / `claude-opus-5-5-medium`, Model Family B) · **Skills:** `review-pr`
+
+Independently gates every pull request before auto-merge so spec drift and weak tests never reach `main`. Runs a strict two-stage review (Stage 1 spec compliance, Stage 2 code and test quality) and emits structured approval or exact file/line findings.
+
+| Path | Access | Why |
+| --- | --- | --- |
+| `specs/`, `product/`, `tests/component/` | Read-only | Verifies diff against contract and tests without editing code itself |
+| `holdout/` | Hidden | Keeps final acceptance tests isolated from the per-PR review loop |
+
+### Component Test Author (`component-test-author`)
+
+**Owner:** Agent (`agy` / `claude-sonnet-5-5-high`, Model Family B) · **Skills:** `write-component-tests`, `verification-before-completion`
+
+Builds independent black-box component tests that implementers execute but cannot modify. Writes interface tests covering happy paths, boundaries, error exit codes, and determinism, tagged with exact `REQ-IDs`.
+
+| Path | Access | Why |
+| --- | --- | --- |
+| `specs/` | Read-only | Derives tests solely from the frozen behavioral contract |
+| `tests/component/` | Read / Write | Sole writer of the independent component test suite |
+| `product/`, `holdout/` | Hidden | Enforces true blind black-box testing without seeing implementation code |
+
+### Holdout Test Author (`holdout-test-author`)
+
+**Owner:** Agent (`agy` / `claude-opus-5-5-high`, Model Family B) · **Skills:** `write-holdout-tests`, `verification-before-completion`
+
+Builds locked end-to-end acceptance tests that serve as the final check at Exit Gate. Derives at least 30% of scenarios strictly from `specs/hlr.yaml` alone and maintains `holdout/manifest.yaml`.
+
+| Path | Access | Why |
+| --- | --- | --- |
+| `specs/` | Read-only | Derives end-user acceptance criteria strictly from approved requirements |
+| `holdout/` (branch `holdout/main`) | Read / Write | Keeps locked E2E tests on an orphan branch separate from `main` |
+| `product/`, `tests/component/` | Hidden | Guarantees independence from both product code and component tests |
+
+### Defect Analyst (`defect-analyst`)
+
+**Owner:** Agent (`agy` / `claude-sonnet-5-5-high`, Model Family B) · **Skills:** `triage-defect`, `escape-analysis`, `rule-hygiene`
+
+Ensures every post-integration bug triggers a double fix in both product and factory. Triages incoming defects (`duplicate`, `user-error`, `bugfix`, `req-change`), classifies the root escape cause, updates registries, and proposes deterministic guards or pruned rules.
+
+| Path | Access | Why |
+| --- | --- | --- |
+| `specs/`, `product/`, `tests/component/`, `factory/` | Read-only | Traces where the defect slipped past requirements, tests, or harness |
+| `factory/registry/` | Read / Write | Maintains `error-classes.yaml` and `experiments.yaml` across releases |
+| `holdout/` | Hidden | Preserves holdout isolation even during defect analysis |
+
+### Role Auditor (`role-auditor`)
+
+**Owner:** Agent (`agy` / `claude-sonnet-5-5-high`, Model Family B) · **Skills:** `role-audit`, `mutation-audit`, `rule-hygiene`
+
+Prevents silent architectural, test, operational, and governance rot over years of maintenance. Emits at most 5 prioritized decisions across 5 perspectives and classifies surviving mutation-test mutants into real test gaps vs equivalent mutants.
+
+| Path | Access | Why |
+| --- | --- | --- |
+| `specs/`, `product/`, `tests/component/`, `factory/`, `.agents/` | Read-only | Audits whole-system health without making unapproved opportunistic edits |
+| `holdout/` | Hidden | Audits stay independent of locked release acceptance tests |
+
+### Exploratory QA (`exploratory-qa`, Optional)
+
+**Owner:** Agent (`agy` / `gemini-4-hydrogen-high`, Model Family A) · **Skills:** `exploratory-qa`
+
+Catches real usability gaps and edge-case crashes on release candidates before users do. Exercises the built artifact like a hostile end user and files reproducible defect or enhancement reports.
+
+| Path | Access | Why |
+| --- | --- | --- |
+| `specs/hlr.yaml`, `specs/spec.md`, built release artifact | Read-only | Tests strictly as an external user from public docs and CLI/UI |
+| `product/`, `tests/component/`, `holdout/` | Hidden | Prevents white-box bias so testing mirrors real user experience |
 
 ## 3. Skill Catalog and Automatic Activation
 
@@ -140,27 +197,27 @@ Hard rule: **Author != Verifier != Merger**, and **builder model family != verif
 
 | Skill | Origin | Goal | Role(s) | Schema |
 | --- | --- | --- | --- | --- |
-| `review-hlr` | Spec gate | Catch contradictions, gaps, and untestable HLR wording before grilling | `spec-auditor` | `schema.json` |
-| `grill-me` | Pocock / Grilling | Interview human branch-by-branch (one question at a time) until all 9 design topics settle | `specifier` | prose |
-| `write-adr` | MADR | Record each settled structural or stack choice as an immutable ADR (max 60 lines) | `specifier` | markdown |
-| `derive-requirements` | Spec-Driven Dev | Turn HLR + grilling + ADRs into atomic, measurable `REQ-NNNN` linked to `parent_id` | `specifier` | YAML |
-| `write-spec` | Pocock | Maintain concise `specs/spec.md` mapping every `REQ-NNNN`, contract, ADR, and test seam | `specifier` | markdown |
-| `consistency-check` | 2nd-model gate | Cross-check HLR, requirements, glossary, ADRs, and spec with zero self-resolution | `spec-auditor` | `schema.json` |
-| `slice-tickets` | Pocock | Split frozen spec into vertical tracer-bullet GitHub slices with acyclic `depends_on` | `ticket-slicer` | `schema.json` |
-| `research-codebase` | Dex Horthy (RPI 1) | Compact relevant file paths, data flows, and invariants before planning | `planner` | `schema.json` |
-| `plan-ticket` | Horthy / Superpowers | Produce file-exact `red` tests, edits inside `allowed_paths`, and verify commands | `planner` | `schema.json` |
-| `implement-ticket` | Pocock / Fowler | Execute ticket-level test-first (red -> green -> refactor) strictly inside `product/` | `implementer` | `AgentRunResult` |
-| `systematic-debugging` | Superpowers | Enforce 4-phase root-cause diagnosis (reproduce, isolate, prove, minimal fix) on failure | `implementer` | process |
-| `verification-before-completion` | Superpowers | Block any completion claim without fresh command output after the final edit | `implementer`, test authors | process |
-| `review-pr` | Superpowers | Run 2-stage second-model review: Stage 1 spec compliance, Stage 2 code and test quality | `reviewer` | `schema.json` |
-| `write-component-tests` | StrongDM | Author blind black-box component tests in `tests/component/` from `specs/` alone | `component-test-author` | tests |
-| `write-holdout-tests` | StrongDM | Author locked E2E acceptance tests on `holdout/main` (>= 30% HLR-only) | `holdout-test-author` | manifest + tests |
-| `exploratory-qa` | External QA | Exercise release candidates as a hostile end user without code visibility | `exploratory-qa` | reports |
-| `triage-defect` | Defect loop | Classify reports into `duplicate`, `user-error`, `bugfix` (`REQ-ID`), or `req-change` | `defect-analyst` | `schema.json` |
-| `escape-analysis` | Double fix | Identify primary escape cause, update `error-classes.yaml`, prescribe product + factory fix | `defect-analyst` | registry |
-| `mutation-audit` | Meta mutation | Separate real test gaps from equivalent mutants and propose exact killing tests | `role-auditor` | `schema.json` |
-| `role-audit` | Multi-role review | Emit max 5 prioritized decisions across user, architecture, test, ops, and anti-rot | `role-auditor` | `schema.json` |
-| `rule-hygiene` | Anti-rot | Turn deterministic rules into code validators and prune stale or duplicate prose rules | `defect-analyst`, `role-auditor` | process |
+| [`review-hlr`](../.agents/skills/review-hlr/SKILL.md) | [Spec Gate / Osmani](https://addyosmani.com/blog/software-factories/) | Catch contradictions, gaps, and untestable HLR wording before grilling | `spec-auditor` | [`schema.json`](../.agents/skills/review-hlr/schema.json) |
+| [`grill-me`](../.agents/skills/grill-me/SKILL.md) | [Matt Pocock](https://github.com/mattpocock/skills) | Interview human branch-by-branch (one question at a time) until all 9 design topics settle | `specifier` | prose |
+| [`write-adr`](../.agents/skills/write-adr/SKILL.md) | [MADR](https://adr.github.io/madr/) | Record each settled structural or stack choice as an immutable ADR (max 60 lines) | `specifier` | markdown |
+| [`derive-requirements`](../.agents/skills/derive-requirements/SKILL.md) | [Spec-Driven Dev](https://github.com/github/spec-kit) | Turn HLR + grilling + ADRs into atomic, measurable `REQ-NNNN` linked to `parent_id` | `specifier` | YAML |
+| [`write-spec`](../.agents/skills/write-spec/SKILL.md) | [Matt Pocock](https://github.com/mattpocock/skills) | Maintain concise `specs/spec.md` mapping every `REQ-NNNN`, contract, ADR, and test seam | `specifier` | markdown |
+| [`consistency-check`](../.agents/skills/consistency-check/SKILL.md) | [Osmani / 2nd Model](https://addyosmani.com/blog/software-factories/) | Cross-check HLR, requirements, glossary, ADRs, and spec with zero self-resolution | `spec-auditor` | [`schema.json`](../.agents/skills/consistency-check/schema.json) |
+| [`slice-tickets`](../.agents/skills/slice-tickets/SKILL.md) | [Matt Pocock](https://github.com/mattpocock/skills) | Split frozen spec into vertical tracer-bullet GitHub slices with acyclic `depends_on` | `ticket-slicer` | [`schema.json`](../.agents/skills/slice-tickets/schema.json) |
+| [`research-codebase`](../.agents/skills/research-codebase/SKILL.md) | [Dex Horthy (RPI 1)](https://ai.engineer/talks/context-engineering-for-complex-codebases) | Compact relevant file paths, data flows, and invariants before planning | `planner` | [`schema.json`](../.agents/skills/research-codebase/schema.json) |
+| [`plan-ticket`](../.agents/skills/plan-ticket/SKILL.md) | [Horthy](https://ai.engineer/talks/context-engineering-for-complex-codebases) / [Superpowers](https://github.com/obra/superpowers) | Produce file-exact `red` tests, edits inside `allowed_paths`, and verify commands | `planner` | [`schema.json`](../.agents/skills/plan-ticket/schema.json) |
+| [`implement-ticket`](../.agents/skills/implement-ticket/SKILL.md) | [Pocock](https://github.com/mattpocock/skills) / [Fowler](https://martinfowler.com/articles/exploring-gen-ai/tdd-in-the-agent-loop.html) | Execute ticket-level test-first (red -> green -> refactor) strictly inside `product/` | `implementer` | `AgentRunResult` |
+| [`systematic-debugging`](../.agents/skills/systematic-debugging/SKILL.md) | [Superpowers](https://github.com/obra/superpowers) | Enforce 4-phase root-cause diagnosis (reproduce, isolate, prove, minimal fix) on failure | `implementer` | process |
+| [`verification-before-completion`](../.agents/skills/verification-before-completion/SKILL.md) | [Superpowers](https://github.com/obra/superpowers) | Block any completion claim without fresh command output after the final edit | `implementer`, test authors | process |
+| [`review-pr`](../.agents/skills/review-pr/SKILL.md) | [Superpowers](https://github.com/obra/superpowers) | Run 2-stage second-model review: Stage 1 spec compliance, Stage 2 code and test quality | `reviewer` | [`schema.json`](../.agents/skills/review-pr/schema.json) |
+| [`write-component-tests`](../.agents/skills/write-component-tests/SKILL.md) | [StrongDM](https://factory.strongdm.ai/) | Author blind black-box component tests in `tests/component/` from `specs/` alone | `component-test-author` | tests |
+| [`write-holdout-tests`](../.agents/skills/write-holdout-tests/SKILL.md) | [StrongDM](https://factory.strongdm.ai/) | Author locked E2E acceptance tests on `holdout/main` (>= 30% HLR-only) | `holdout-test-author` | manifest + tests |
+| [`exploratory-qa`](../.agents/skills/exploratory-qa/SKILL.md) | [StrongDM / External QA](https://factory.strongdm.ai/) | Exercise release candidates as a hostile end user without code visibility | `exploratory-qa` | reports |
+| [`triage-defect`](../.agents/skills/triage-defect/SKILL.md) | [Anthropic Harness](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents) | Classify reports into `duplicate`, `user-error`, `bugfix` (`REQ-ID`), or `req-change` | `defect-analyst` | [`schema.json`](../.agents/skills/triage-defect/schema.json) |
+| [`escape-analysis`](../.agents/skills/escape-analysis/SKILL.md) | [Osmani / Double Fix](https://addyosmani.com/blog/software-factories/) | Identify primary escape cause, update `error-classes.yaml`, prescribe product + factory fix | `defect-analyst` | registry |
+| [`mutation-audit`](../.agents/skills/mutation-audit/SKILL.md) | [Meta Mutation Testing](https://arxiv.org/abs/2501.12862) | Separate real test gaps from equivalent mutants and propose exact killing tests | `role-auditor` | [`schema.json`](../.agents/skills/mutation-audit/schema.json) |
+| [`role-audit`](../.agents/skills/role-audit/SKILL.md) | [Osmani / Multi-Role](https://addyosmani.com/blog/software-factories/) | Emit max 5 prioritized decisions across user, architecture, test, ops, and anti-rot | `role-auditor` | [`schema.json`](../.agents/skills/role-audit/schema.json) |
+| [`rule-hygiene`](../.agents/skills/rule-hygiene/SKILL.md) | [Harness Engineering](https://martinfowler.com/articles/exploring-gen-ai/tdd-in-the-agent-loop.html) | Turn deterministic rules into code validators and prune stale or duplicate prose rules | `defect-analyst`, `role-auditor` | process |
 
 ## 4. How to Get Started (Empty Factory to First Release)
 
@@ -219,7 +276,7 @@ Commit `specs/baseline.lock.json` and push to `main`. From this point on, `specs
 ### Step 8: Run the Inner Ticket Loop
 Pick the first ready ticket (the tracer bullet with no open dependencies):
 1. `planner` runs `research-codebase` + `plan-ticket` in a fresh context.
-2. `implementer` runs `implement-ticket` in Rootless Podman (`specs/:ro`, `tests/component/:ro`, `product/:rw`), opens a PR labeled `role:implementer`.
+2. `implementer` runs `implement-ticket` in Rootless Podman (`specs/` read-only, `tests/component/` read-only, `product/` read/write), opens a PR labeled `role:implementer`.
 3. `pr-gate.yml` + `ci.yml` + `reviewer` (`review-pr`, 2-stage) verify the PR.
 4. Green PR auto-merges to `main`; red PR loops back to `implementer` (< 3 strikes). Repeat until every ticket in `baseline-1` is `status:done`.
 
