@@ -11,6 +11,7 @@ import yaml
 
 from factory.config import (
     load_budgets_config,
+    load_product_profile,
     load_role_cards,
     load_roles_config,
     parse_yaml_frontmatter,
@@ -31,6 +32,7 @@ IGNORED_DIRS: frozenset[str] = frozenset(
 ALLOWED_UNDERSCORE_NAMES: frozenset[str] = frozenset(
     {"__init__.py", "ISSUE_TEMPLATE", "PULL_REQUEST_TEMPLATE.md"}
 )
+FACTORY_OWNED_ROOTS: frozenset[str] = frozenset({".agents", ".github", "specs", "factory"})
 
 
 @dataclass
@@ -62,7 +64,8 @@ def validate_filenames(repo_root: Path, report: ValidationReport) -> None:
         rel = path.relative_to(repo_root)
         if any(part in IGNORED_DIRS for part in rel.parts):
             continue
-        if "_" in path.name and path.name not in ALLOWED_UNDERSCORE_NAMES:
+        is_factory_owned = len(rel.parts) == 1 or rel.parts[0] in FACTORY_OWNED_ROOTS
+        if is_factory_owned and "_" in path.name and path.name not in ALLOWED_UNDERSCORE_NAMES:
             report.errors.append(f"Filename uses underscore (use hyphen): {rel.as_posix()}")
         if (
             len(rel.parts) >= 2
@@ -276,6 +279,16 @@ def validate_specs(repo_root: Path, report: ValidationReport) -> None:
 
 
 def validate_registries(repo_root: Path, report: ValidationReport) -> None:
+    product_profile_path = repo_root / "factory/config/product.toml"
+    if not product_profile_path.is_file():
+        report.errors.append(f"Product profile missing: {product_profile_path}")
+    else:
+        report.checked_files += 1
+        try:
+            load_product_profile(repo_root)
+        except Exception as exc:
+            report.errors.append(f"Invalid product.toml: {exc}")
+
     palette_path = repo_root / "factory/config/diagram-palette.yaml"
     if palette_path.is_file():
         report.checked_files += 1

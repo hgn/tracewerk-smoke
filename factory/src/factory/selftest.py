@@ -206,7 +206,8 @@ def run_selftest(repo_root: Path, *, allow_no_podman: bool = False) -> list[Self
         tmp_repo = Path(tmp)
         _clone_minimal_repo(repo_root, tmp_repo)
         (tmp_repo / "AGENTS.md").write_text("\n".join(["x"] * 120) + "\n", encoding="utf-8")
-        (tmp_repo / "product/bad_name.txt").write_text("bad\n", encoding="utf-8")
+        (tmp_repo / "specs/bad_name.txt").write_text("bad\n", encoding="utf-8")
+        (tmp_repo / "product/parser_test.go").write_text("package main\n", encoding="utf-8")
         (tmp_repo / "specs/glossary.yaml").write_text(
             "terms:\n  - term: Requirement\n    definition: Binding rule\n"
             "    forbidden_aliases: [Wishitem]\n",
@@ -226,7 +227,8 @@ def run_selftest(repo_root: Path, *, allow_no_podman: bool = False) -> list[Self
         anti_rot_ok = (
             (not bad_report.ok)
             and any("Line limit" in e for e in bad_report.errors)
-            and any("underscore" in e for e in bad_report.errors)
+            and any("specs/bad_name.txt" in e for e in bad_report.errors)
+            and not any("parser_test.go" in e for e in bad_report.errors)
             and any("em-dash" in e for e in bad_report.errors)
             and any("HLR-9999" in e for e in bad_report.errors)
             and any("Wishitem" in e for e in bad_report.errors)

@@ -205,6 +205,7 @@ class JournalStep:
     status: str
     elapsed_seconds: float
     detail: str
+    usage: str = "-"
 
 
 def fetch_issue(repo_root: Path, issue_number: str) -> TicketIssue:
@@ -268,21 +269,30 @@ def format_execution_journal(
     attempts: int,
     changed_files: list[str],
     steps: list[JournalStep],
+    *,
+    reviewer_verdict: str | None = None,
+    auto_merge_status: str | None = None,
 ) -> str:
     rows = "\n".join(
         f"| `{s.role}` | `{s.adapter}` / `{s.model}` | `{s.status}` "
-        f"| {s.elapsed_seconds:.1f}s | {s.detail} |"
+        f"| {s.elapsed_seconds:.1f}s | {s.usage} | {s.detail} |"
         for s in steps
     )
     files_list = ", ".join(f"`{f}`" for f in changed_files) or "none"
+    extra_lines: list[str] = []
+    if reviewer_verdict is not None:
+        extra_lines.append(f"- **Reviewer verdict:** `{reviewer_verdict}`")
+    if auto_merge_status is not None:
+        extra_lines.append(f"- **GitHub auto-merge:** `{auto_merge_status}`")
+    extra_block = ("\n" + "\n".join(extra_lines)) if extra_lines else ""
     return (
         f"Coordinator to Human Operator: Handoff #{issue_number}\n\n"
         f"### Execution Journal\n"
         f"- **Branch:** `{branch}`\n"
         f"- **Attempts:** {attempts}\n"
-        f"- **Changed files:** {files_list}\n\n"
-        f"| Role | Model | Status | Elapsed | Summary |\n"
-        f"| --- | --- | --- | --- | --- |\n"
+        f"- **Changed files:** {files_list}{extra_block}\n\n"
+        f"| Role | Model | Status | Elapsed | Usage | Summary |\n"
+        f"| --- | --- | --- | --- | --- | --- |\n"
         f"{rows}\n"
     )
 
@@ -377,6 +387,16 @@ def commit_and_open_ticket_pr(
     return created.stdout.strip()
 
 
-def enable_pr_auto_merge(repo_root: Path, pr_url: str, journal_md: str) -> None:
-    _run_gh(["pr", "comment", pr_url, "--body", journal_md], cwd=repo_root)
-    _run_gh(["pr", "merge", pr_url, "--auto", "--squash", "--delete-branch"], cwd=repo_root)
+def post_pr_comment(repo_root: Path, pr_url: str, body: str) -> GhResult:
+    return _run_gh(["pr", "comment", pr_url, "--body", body], cwd=repo_root)
+
+
+def enable_pr_auto_merge(repo_root: Path, pr_url: str) -> tuple[bool, str]:
+    res = _run_gh(
+        ["pr", "merge", pr_url, "--auto", "--squash", "--delete-branch"],
+        cwd=repo_root,
+    )
+    if res.ok:
+        return True, "enabled"
+    detail = (res.stderr or res.stdout).strip() or "gh pr merge --auto exited non-zero"
+    return False, detail.splitlines()[0][:160]

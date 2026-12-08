@@ -21,8 +21,8 @@ On any contradiction: **stop immediately** (`HALT`) and open a `clarification` i
 3. **Ticket-level test-first.** Write failing ticket tests from acceptance criteria before writing code.
 4. **Glossary discipline.** Use only terms defined in `specs/glossary.yaml`.
 5. **Immutability.** Never edit accepted ADRs or frozen baselines. Supersede an ADR or freeze a new baseline.
-6. **Zero rot.** No run logs or snapshots in Git. Obey all `.agents/` line caps, hyphenated filenames, and plain English (~80% ASD-STE100).
-7. **Double fix.** Every escaped defect requires an escape analysis plus a fix in both the product and the factory.
+6. **Zero rot.** No run logs or snapshots in Git. Obey all `.agents/` line caps, hyphenated filenames in factory paths, and plain English (~80% ASD-STE100).
+7. **Targeted double fix.** Every escaped defect requires a product regression test and escape analysis; change the shared factory only when analysis proves a shared process or harness gap.
 
 ## Standard Commands
 - Validate factory: `uv run --directory factory factory validate`

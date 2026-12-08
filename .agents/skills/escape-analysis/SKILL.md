@@ -1,13 +1,15 @@
 ---
 name: escape-analysis
 description: >-
-  Perform root-cause escape analysis for every post-integration defect, group it
-  into an error class, and prescribe a double fix in both product and factory.
+  Perform root-cause escape analysis for every post-integration defect, require
+  a product regression test, and change shared factory rules only on a proven
+  process or harness gap.
 ---
 
-# Skill: Escape Analysis and Double Fix
+# Skill: Escape Analysis and Targeted Double Fix
 
-Every escaped defect is fixed twice: once in the product, once in the factory.
+Every escaped defect gets a product regression test and root-cause analysis.
+Change the shared factory only when analysis proves a reusable process or harness gap.
 
 ## Procedure
 1. Read the triage verdict and reproduction evidence.
@@ -17,14 +19,16 @@ Every escaped defect is fixed twice: once in the product, once in the factory.
    - `harness`: validator, ratchet, linter, path guard, or skill contract missed it
    - `implementation`: both implementer and second-model reviewer missed it
 3. Update `factory/registry/error-classes.yaml`:
-   - Matching class (`EC-NNNN`): increment `occurrences` and tighten its guard.
+   - Matching class (`EC-NNNN`): increment `occurrences` and tighten its guard if shared.
    - New class: add one minimal `EC-NNNN` record.
-4. Specify both fixes:
-   - **Product fix:** bugfix ticket with regression test (`REQ-ID`) or baseline change proposal.
-   - **Factory fix:** executable validator, new test pattern, or pruned rule via `rule-hygiene`.
-5. Append one brief entry to `factory/registry/experiments.yaml` and run `factory validate`.
-   *Done when:* both registries validate cleanly and both product and factory actions are concrete.
+4. Specify concrete actions:
+   - **Product fix (always):** bugfix ticket with a regression test linked to `REQ-ID`, or a baseline change proposal.
+   - **Factory fix (only on shared gap):** executable validator, test pattern, or pruned rule via `rule-hygiene`. If the defect is project-specific, record `factory-fix: not-applicable` with a one-line reason instead of adding bloat.
+5. Verify any new shared rule against future PR Execution Journals and acceptance rates.
+6. Append one brief entry to `factory/registry/experiments.yaml` and run `factory validate`.
+   *Done when:* both registries validate cleanly and product plus factory decisions are concrete.
 
 ## Red Flags
-- Closing a defect with only a product fix and no factory improvement.
-- Appending a new prose rule when a deterministic check in `validate.py` could catch the class.
+- Closing a defect without a product regression test.
+- Adding a project-specific prose rule to the shared factory when a product test suffices.
+- Appending a prose rule when a deterministic check in `validate.py` could catch the class.

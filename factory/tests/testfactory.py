@@ -1,16 +1,24 @@
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
 import pytest
 
 from factory.adapters import InvocationSpec, get_adapter
-from factory.config import find_repo_root, load_role_cards, load_roles_config
+from factory.config import (
+    find_repo_root,
+    load_product_profile,
+    load_role_cards,
+    load_roles_config,
+)
 from factory.gates import has_open_questions
 from factory.github import (
+    GhResult,
     JournalStep,
     create_slice_issues,
+    enable_pr_auto_merge,
     format_execution_journal,
     validate_slices_dag,
 )
@@ -194,11 +202,204 @@ def test_execution_journal_format() -> None:
         1,
         ["product/src/app.py"],
         [
-            JournalStep("planner", "agy", "gemini-4-neon-high", "ok", 4.2, "planned"),
-            JournalStep("reviewer", "claude", "sonnet", "ok", 3.1, "approved"),
+            JournalStep(
+                "planner", "agy", "gemini-4-neon-high", "ok", 4.2, "planned", "900in/250out"
+            ),
+            JournalStep(
+                "reviewer", "claude", "sonnet", "ok", 3.1, "approved", "1400in/300out $0.0085"
+            ),
         ],
+        reviewer_verdict="approved",
+        auto_merge_status="enabled",
     )
     assert "### Execution Journal" in md
     assert "`ticket/gh-7`" in md
     assert "4.2s" in md
     assert "`claude` / `sonnet`" in md
+    assert "- **Reviewer verdict:** `approved`" in md
+    assert "- **GitHub auto-merge:** `enabled`" in md
+    assert "1400in/300out $0.0085" in md
+
+
+def test_role_schema_roundtrips_through_adapters(repo_root: Path) -> None:
+    agy = get_adapter("agy")
+    claude = get_adapter("claude")
+
+    plan_schema = repo_root / ".agents/skills/plan-ticket/schema.json"
+    plan_json = json.dumps(
+        {
+            "role": "planner",
+            "status": "ok",
+            "summary": "Add parser tracer bullet",
+            "req_ids": ["REQ-0001"],
+            "red_tests": ["product/parser_test.go::TestParseValid"],
+            "product_edits": ["product/parser.go"],
+            "verify_commands": ["go test ./..."],
+            "risks": ["edge-case unicode"],
+        }
+    )
+    plan_res, _ = agy.parse_output_with_usage("planner", plan_json, schema_path=plan_schema)
+    plan_dump = plan_res.model_dump(mode="json")
+    assert plan_dump["red_tests"] == ["product/parser_test.go::TestParseValid"]
+    assert plan_dump["product_edits"] == ["product/parser.go"]
+    assert plan_dump["verify_commands"] == ["go test ./..."]
+
+    impl_schema = repo_root / ".agents/skills/implement-ticket/schema.json"
+    impl_json = json.dumps(
+        {
+            "role": "implementer",
+            "status": "ok",
+            "kind": "handoff",
+            "summary": "Implemented parser slice with green tests",
+            "req_ids": ["REQ-0001"],
+            "changed_files": ["product/parser.go", "product/parser_test.go"],
+        }
+    )
+    impl_res = agy.parse_output("implementer", impl_json, schema_path=impl_schema)
+    assert impl_res.status == "ok"
+    assert impl_res.changed_files == ["product/parser.go", "product/parser_test.go"]
+
+    review_schema = repo_root / ".agents/skills/review-pr/schema.json"
+    claude_wrapper = json.dumps(
+        {
+            "type": "result",
+            "subtype": "success",
+            "total_cost_usd": 0.0123,
+            "usage": {"input_tokens": 1800, "output_tokens": 420},
+            "structured_output": {
+                "role": "reviewer",
+                "status": "changes_requested",
+                "kind": "review",
+                "stage1_spec_ok": True,
+                "stage2_quality_ok": False,
+                "summary": "One minor cleanup needed",
+                "req_ids": ["REQ-0001"],
+                "findings": [
+                    {
+                        "id": "F-1",
+                        "stage": "code-quality",
+                        "severity": "minor",
+                        "location": "product/parser.go:12",
+                        "rule_or_req": "03-style",
+                        "expected": "Check error return",
+                        "actual": "Ignored error",
+                    }
+                ],
+            },
+        }
+    )
+    rev_res, rev_usage = claude.parse_output_with_usage(
+        "reviewer", claude_wrapper, schema_path=review_schema
+    )
+    rev_dump = rev_res.model_dump(mode="json")
+    assert rev_dump["stage1_spec_ok"] is True
+    assert rev_dump["stage2_quality_ok"] is False
+    assert rev_usage.format_compact() == "1800in/420out $0.0123"
+
+    with pytest.raises(ValueError, match="missing required field 'red_tests'"):
+        agy.parse_output(
+            "planner",
+            json.dumps({"role": "planner", "status": "ok", "summary": "incomplete"}),
+            schema_path=plan_schema,
+        )
+
+    with pytest.raises(ValueError, match="unexpected field 'bogus'"):
+        agy.parse_output(
+            "implementer",
+            json.dumps(
+                {
+                    "role": "implementer",
+                    "status": "ok",
+                    "kind": "handoff",
+                    "summary": "extra field test",
+                    "req_ids": ["REQ-0001"],
+                    "bogus": 123,
+                }
+            ),
+            schema_path=impl_schema,
+        )
+
+
+def test_enable_pr_auto_merge_surfaces_errors(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def fake_fail(args: list[str], cwd: Path) -> GhResult:
+        del args, cwd
+        return GhResult(ok=False, stdout="", stderr="Auto merge is not allowed for this repository")
+
+    monkeypatch.setattr("factory.github._run_gh", fake_fail)
+    ok, detail = enable_pr_auto_merge(tmp_path, "https://github.com/hgn/tracewerk/pull/1")
+    assert ok is False
+    assert "Auto merge is not allowed" in detail
+
+
+def test_dispatch_workflow_wires_ticket_and_run_modes(repo_root: Path) -> None:
+    wf = (repo_root / ".github/workflows/dispatch.yml").read_text(encoding="utf-8")
+    assert "factory ticket --issue" in wf
+    assert "--prompt" in wf
+    assert "pull-requests: write" in wf
+
+
+def test_language_agnostic_product_profiles_go_and_typescript(
+    repo_root: Path, tmp_path: Path
+) -> None:
+    def clone_base(target: Path) -> None:
+        for rel in (
+            "AGENTS.md",
+            "README.md",
+            ".agents",
+            "specs",
+            "factory/config",
+            "factory/registry",
+        ):
+            src = repo_root / rel
+            dst = target / rel
+            if src.is_file():
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+            else:
+                shutil.copytree(src, dst, dirs_exist_ok=True)
+
+    go_repo = tmp_path / "go-cli"
+    clone_base(go_repo)
+    (go_repo / "product/parser_test.go").parent.mkdir(parents=True, exist_ok=True)
+    (go_repo / "product/parser_test.go").write_text("package main\n", encoding="utf-8")
+    (go_repo / "tests/component/cli_smoke_test.go").parent.mkdir(parents=True, exist_ok=True)
+    (go_repo / "tests/component/cli_smoke_test.go").write_text("package comp\n", encoding="utf-8")
+    (go_repo / "factory/config/product.toml").write_text(
+        '[product]\nname = "go-cli"\nlanguage = "go"\nartifact = "product/bin/cli"\n\n'
+        '[commands]\nbuild = ["go", "build", "-o", "product/bin/cli", "./product"]\n'
+        'unit_test = ["go", "test", "./product/..."]\n'
+        'component_test = ["go", "test", "./tests/component/..."]\n'
+        'holdout_test = ["go", "test", "./holdout/..."]\n'
+        'lint = ["golangci-lint", "run"]\n',
+        encoding="utf-8",
+    )
+    go_report = validate_repo(go_repo)
+    assert go_report.ok, f"Go product failed validation: {go_report.errors}"
+    go_profile = load_product_profile(go_repo)
+    assert go_profile.product.language == "go"
+    assert go_profile.commands.unit_test == ["go", "test", "./product/..."]
+
+    ts_repo = tmp_path / "ts-svc"
+    clone_base(ts_repo)
+    (ts_repo / "product/src/user_service.test.ts").parent.mkdir(parents=True, exist_ok=True)
+    (ts_repo / "product/src/user_service.test.ts").write_text("export {};\n", encoding="utf-8")
+    (ts_repo / "factory/config/product.toml").write_text(
+        '[product]\nname = "ts-svc"\nlanguage = "typescript"\n'
+        'artifact = "product/dist/index.js"\n\n'
+        '[commands]\nbuild = ["npm", "run", "build"]\n'
+        'unit_test = ["npm", "test"]\n'
+        'component_test = ["npm", "run", "test:component"]\n'
+        'holdout_test = ["npm", "run", "test:e2e"]\n'
+        'lint = ["npm", "run", "lint"]\n',
+        encoding="utf-8",
+    )
+    ts_report = validate_repo(ts_repo)
+    assert ts_report.ok, f"TypeScript product failed validation: {ts_report.errors}"
+    assert load_product_profile(ts_repo).product.language == "typescript"
+
+    (ts_repo / "specs/bad_spec.md").write_text("# Bad\n", encoding="utf-8")
+    bad_report = validate_repo(ts_repo)
+    assert not bad_report.ok
+    assert any("specs/bad_spec.md" in err for err in bad_report.errors)

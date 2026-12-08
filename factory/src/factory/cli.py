@@ -9,7 +9,7 @@ from typing import Annotated
 
 import typer
 
-from factory.adapters import InvocationSpec, get_adapter
+from factory.adapters import InvocationSpec, UsageMetrics, get_adapter
 from factory.config import find_repo_root, load_budgets_config, load_role_cards, load_roles_config
 from factory.gates import run_entry_gate, run_exit_gate, run_ticket_gate
 from factory.github import (
@@ -22,6 +22,7 @@ from factory.github import (
     format_execution_journal,
     init_github_labels,
     mark_issue_halt,
+    post_pr_comment,
     set_issue_status,
 )
 from factory.loop import StrikeTracker
@@ -319,7 +320,7 @@ def _execute_role(
     issue: str | None = None,
     holdout_root: Path | None = None,
     dry_run: bool = False,
-) -> tuple[dict[str, object], list[str]]:
+) -> tuple[dict[str, object], list[str], UsageMetrics]:
     cards = load_role_cards(root)
     roles_cfg = load_roles_config(root)
     if role not in cards or role not in roles_cfg.roles:
@@ -331,15 +332,19 @@ def _execute_role(
         msg = f"skill '{skill}' is not assigned to role '{role}'."
         raise ValueError(msg)
 
-    schema_path: Path | None = None
+    container_schema_path: Path | None = None
+    host_schema_path: Path | None = None
     target_skills = [skill] if skill else list(card.skills)
-    schema_candidates = [
-        Path(f"/workspace/.agents/skills/{name}/schema.json")
+    schema_pairs = [
+        (
+            root / f".agents/skills/{name}/schema.json",
+            Path(f"/workspace/.agents/skills/{name}/schema.json"),
+        )
         for name in target_skills
         if (root / f".agents/skills/{name}/schema.json").is_file()
     ]
-    if len(schema_candidates) == 1:
-        schema_path = schema_candidates[0]
+    if len(schema_pairs) == 1:
+        host_schema_path, container_schema_path = schema_pairs[0]
 
     model_cfg = roles_cfg.roles[role]
     adapter = get_adapter(model_cfg.adapter)
@@ -351,7 +356,7 @@ def _execute_role(
             role=role,
             model_cfg=model_cfg,
             prompt=full_prompt,
-            schema_path=schema_path,
+            schema_path=container_schema_path,
         )
     )
 
@@ -374,18 +379,22 @@ def _execute_role(
     try:
         pod_cmd = build_podman_command(root, card, staged, inner_cmd)
         if dry_run:
-            return {"dry_run_command": " ".join(pod_cmd)}, []
+            return {"dry_run_command": " ".join(pod_cmd)}, [], UsageMetrics()
         if not podman_available():
             msg = "podman is not installed locally."
             raise RuntimeError(msg)
         proc = subprocess.run(pod_cmd, capture_output=True, text=True, check=False)
         if proc.returncode != 0:
             raise RuntimeError(proc.stderr or proc.stdout or f"exit code {proc.returncode}")
-        result = adapter.parse_output(role, proc.stdout)
+        result, usage = adapter.parse_output_with_usage(
+            role,
+            proc.stdout,
+            schema_path=host_schema_path,
+        )
         changed = apply_verified_changes(root, card, staged, holdout_root=effective_holdout)
         if auto_wt is not None and changed:
             commit_msg = f"holdout: update acceptance tests via {role}"
-        return result.model_dump(mode="json"), changed
+        return result.model_dump(mode="json"), changed, usage
     finally:
         shutil.rmtree(staged.root, ignore_errors=True)
         if auto_wt is not None:
@@ -404,7 +413,7 @@ def run(
 ) -> None:
     root = _root(repo_root)
     try:
-        payload, changed = _execute_role(
+        payload, changed, _usage = _execute_role(
             root,
             role,
             prompt,
@@ -453,7 +462,7 @@ def ticket(
         set_issue_status(root, issue, "status:in-progress")
 
     t0 = time.monotonic()
-    plan_payload, _ = _execute_role(
+    plan_payload, _, plan_usage = _execute_role(
         root,
         "planner",
         f"Research codebase and produce a minimal test-first plan for:\n\n{issue_context}",
@@ -462,14 +471,14 @@ def ticket(
         dry_run=dry_run,
     )
     if dry_run:
-        impl_payload, _ = _execute_role(
+        impl_payload, _, _ = _execute_role(
             root,
             "implementer",
             f"Implement issue #{issue} strictly from the approved plan (ticket-level test-first).",
             issue=issue,
             dry_run=True,
         )
-        rev_payload, _ = _execute_role(
+        rev_payload, _, _ = _execute_role(
             root,
             "reviewer",
             f"Run two-stage review-pr for issue #{issue}.",
@@ -491,6 +500,7 @@ def ticket(
             status=str(plan_payload.get("status", "unknown")),
             elapsed_seconds=time.monotonic() - t0,
             detail=str(plan_payload.get("summary", ""))[:120],
+            usage=plan_usage.format_compact(),
         )
     )
     if plan_payload.get("status") == "halt":
@@ -512,7 +522,9 @@ def ticket(
             f"Implement {issue_context}\n\nApproved plan:\n{json.dumps(plan_payload)}"
             + (f"\n\nFix these reviewer findings:\n{feedback}" if feedback else "")
         )
-        impl_payload, changed = _execute_role(root, "implementer", impl_prompt, issue=issue)
+        impl_payload, changed, impl_usage = _execute_role(
+            root, "implementer", impl_prompt, issue=issue
+        )
         journal_steps.append(
             JournalStep(
                 role="implementer",
@@ -521,6 +533,7 @@ def ticket(
                 status=str(impl_payload.get("status", "unknown")),
                 elapsed_seconds=time.monotonic() - t_impl,
                 detail=f"attempt {attempt}: {str(impl_payload.get('summary', ''))[:100]}",
+                usage=impl_usage.format_compact(),
             )
         )
         if impl_payload.get("status") == "halt":
@@ -532,7 +545,15 @@ def ticket(
 
         if not no_github:
             set_issue_status(root, issue, "status:in-review")
-            journal_md = format_execution_journal(issue, branch, attempt, changed, journal_steps)
+            journal_md = format_execution_journal(
+                issue,
+                branch,
+                attempt,
+                changed,
+                journal_steps,
+                reviewer_verdict="pending",
+                auto_merge_status="pending",
+            )
             pr_url = commit_and_open_ticket_pr(
                 root,
                 issue_number=issue,
@@ -542,7 +563,7 @@ def ticket(
             )
 
         t_rev = time.monotonic()
-        rev_payload, _ = _execute_role(
+        rev_payload, _, rev_usage = _execute_role(
             root,
             "reviewer",
             f"Review changes ({', '.join(changed)}) for issue #{issue} against specs and DoD.",
@@ -557,15 +578,33 @@ def ticket(
                 status=str(rev_payload.get("status", "unknown")),
                 elapsed_seconds=time.monotonic() - t_rev,
                 detail=f"attempt {attempt}: {str(rev_payload.get('summary', ''))[:100]}",
+                usage=rev_usage.format_compact(),
             )
         )
         if rev_payload.get("status") == "ok":
             if not no_github and pr_url:
+                auto_ok, auto_detail = enable_pr_auto_merge(root, pr_url)
                 final_journal = format_execution_journal(
-                    issue, branch, attempt, changed, journal_steps
+                    issue,
+                    branch,
+                    attempt,
+                    changed,
+                    journal_steps,
+                    reviewer_verdict="approved",
+                    auto_merge_status="enabled" if auto_ok else f"failed ({auto_detail})",
                 )
-                enable_pr_auto_merge(root, pr_url, final_journal)
-            typer.echo(f"OK: issue #{issue} approved by reviewer on attempt {attempt}.")
+                post_pr_comment(root, pr_url, final_journal)
+                if not auto_ok:
+                    typer.echo(
+                        f"ERROR: issue #{issue} approved by reviewer on attempt {attempt}, "
+                        f"but GitHub auto-merge failed: {auto_detail}",
+                        err=True,
+                    )
+                    raise typer.Exit(code=1)
+            typer.echo(
+                f"OK: issue #{issue} approved by reviewer on attempt {attempt}"
+                + (" (auto-merge enabled)." if (not no_github and pr_url) else ".")
+            )
             return
 
         summary = str(rev_payload.get("summary", "review failed"))

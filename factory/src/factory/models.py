@@ -108,6 +108,25 @@ class BudgetsConfig(StrictModel):
     line_limits: LineLimits
 
 
+class ProductMeta(StrictModel):
+    name: str = Field(min_length=1)
+    language: str = Field(min_length=1)
+    artifact: str = ""
+
+
+class ProductCommands(StrictModel):
+    build: list[str] = Field(default_factory=list)
+    unit_test: list[str] = Field(default_factory=list)
+    component_test: list[str] = Field(default_factory=list)
+    holdout_test: list[str] = Field(default_factory=list)
+    lint: list[str] = Field(default_factory=list)
+
+
+class ProductProfile(StrictModel):
+    product: ProductMeta
+    commands: ProductCommands = Field(default_factory=ProductCommands)
+
+
 class RatchetMetric(StrictModel):
     direction: Literal["higher_is_better", "lower_is_better"]
     value: float
@@ -121,6 +140,7 @@ class RatchetBaseline(StrictModel):
 
 class Finding(StrictModel):
     id: str
+    stage: Literal["spec-compliance", "code-quality"] | None = None
     severity: Literal["blocker", "major", "minor"] = "major"
     location: str
     rule_or_req: str
@@ -128,14 +148,17 @@ class Finding(StrictModel):
     actual: str
 
 
-class AgentRunResult(StrictModel):
+class AgentRunResult(BaseModel):
+    """Minimal envelope shared by all roles; role-specific fields follow skill schema.json."""
+
+    model_config = ConfigDict(extra="allow", strict=False)
+
     role: str
     status: Literal["ok", "changes_requested", "halt"]
-    kind: Literal["handoff", "review", "clarification", "halt", "audit"] = "handoff"
     summary: str
+    kind: Literal["handoff", "review", "clarification", "halt", "audit"] = "handoff"
     req_ids: list[str] = Field(default_factory=list)
     changed_files: list[str] = Field(default_factory=list)
-    findings: list[Finding] = Field(default_factory=list)
 
 
 class HoldoutTestEntry(StrictModel):

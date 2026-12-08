@@ -9,6 +9,7 @@ import yaml
 
 from factory.models import (
     BudgetsConfig,
+    ProductProfile,
     RatchetBaseline,
     RoleCard,
     RoleModelConfig,
@@ -56,6 +57,11 @@ def load_roles_config(repo_root: Path) -> RolesConfig:
 def load_budgets_config(repo_root: Path) -> BudgetsConfig:
     raw = tomllib.loads((repo_root / "factory/config/budgets.toml").read_text(encoding="utf-8"))
     return BudgetsConfig.model_validate(raw)
+
+
+def load_product_profile(repo_root: Path) -> ProductProfile:
+    raw = tomllib.loads((repo_root / "factory/config/product.toml").read_text(encoding="utf-8"))
+    return ProductProfile.model_validate(raw)
 
 
 def load_ratchet_baseline(repo_root: Path) -> RatchetBaseline:
