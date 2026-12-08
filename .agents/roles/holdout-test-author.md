@@ -4,7 +4,7 @@ trigger: After baseline lock (Gate 1), isolated on holdout/main
 mount_ro: [specs]
 mount_rw: [holdout]
 hidden: [product, tests/component]
-network: llm-only
+network: unrestricted
 skills: [write-holdout-tests, verification-before-completion]
 ---
 

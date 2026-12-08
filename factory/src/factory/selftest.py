@@ -28,7 +28,15 @@ class SelfTestCheck:
 
 
 def _clone_minimal_repo(src_root: Path, dst_root: Path) -> None:
-    for rel in ("AGENTS.md", "README.md", ".agents", "specs", "factory/config", "factory/registry"):
+    for rel in (
+        "AGENTS.md",
+        "README.md",
+        ".agents",
+        "specs",
+        "factory/architecture.md",
+        "factory/config",
+        "factory/registry",
+    ):
         src = src_root / rel
         dst = dst_root / rel
         if src.is_file():

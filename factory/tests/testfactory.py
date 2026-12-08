@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from factory.adapters import InvocationSpec, get_adapter
+from factory.adapters import InvocationSpec, detect_quota_or_rate_limit, get_adapter
 from factory.config import (
     find_repo_root,
     load_product_profile,
@@ -52,7 +52,7 @@ def test_model_independence_enforced(repo_root: Path) -> None:
         assert roles_cfg.roles[author].model != roles_cfg.roles[verifier].model
 
 
-def test_adapters_build_and_parse() -> None:
+def test_adapters_build_and_parse(repo_root: Path) -> None:
     cfg = RoleModelConfig(
         adapter="agy",
         model="gemini-4-neon-high",
@@ -78,23 +78,39 @@ def test_adapters_build_and_parse() -> None:
     assert res.role == "implementer"
     assert res.status == "ok"
 
+    review_schema_path = repo_root / ".agents/skills/review-pr/schema.json"
+    claude_cfg = RoleModelConfig(
+        adapter="claude",
+        model="sonnet",
+        family="claude",
+        effort="medium",
+        timeout_seconds=300,
+    )
     claude_cmd = get_adapter("claude").build_command(
         InvocationSpec(
             role="reviewer",
-            model_cfg=RoleModelConfig(
-                adapter="claude",
-                model="sonnet",
-                family="claude",
-                effort="medium",
-                timeout_seconds=300,
-            ),
+            model_cfg=claude_cfg,
             prompt="Review",
             schema_path=Path("/workspace/.agents/skills/review-pr/schema.json"),
+            schema_json=review_schema_path.read_text(encoding="utf-8"),
         )
     )
     assert claude_cmd[:5] == ["claude", "-p", "--dangerously-skip-permissions", "--model", "sonnet"]
     assert "--no-session-persistence" in claude_cmd
-    assert "--json-schema" in claude_cmd
+    schema_arg = claude_cmd[claude_cmd.index("--json-schema") + 1]
+    parsed_schema = json.loads(schema_arg)
+    assert parsed_schema["type"] == "object"
+    assert "stage1_spec_ok" in parsed_schema["required"]
+
+    with pytest.raises(ValueError, match="raw JSON"):
+        get_adapter("claude").build_command(
+            InvocationSpec(
+                role="reviewer",
+                model_cfg=claude_cfg,
+                prompt="Review",
+                schema_path=Path("/nonexistent/review-pr/schema.json"),
+            )
+        )
     assert get_adapter("codex").build_command(spec)[0] == "codex"
 
 
@@ -161,6 +177,21 @@ def test_loop_dependency_and_strikes() -> None:
     assert tracker.record("GH-1", "fail A") == (1, False)
     assert tracker.record("GH-1", "fail A") == (2, False)
     assert tracker.record("GH-1", "fail A") == (3, True)
+
+    structured = StrikeTracker(max_strikes=3)
+    finding: list[dict[str, object]] = [
+        {"rule_or_req": "REQ-0004", "location": "product/parser.go:18"}
+    ]
+    assert structured.record_findings("GH-9", finding, "First phrasing of error") == (1, False)
+    assert structured.record_findings("GH-9", finding, "Completely reworded summary") == (2, False)
+    assert structured.record_findings("GH-9", finding, "Third different sentence") == (3, True)
+
+
+def test_quota_and_rate_limit_detection() -> None:
+    assert detect_quota_or_rate_limit("Error: 429 Too Many Requests") is not None
+    assert detect_quota_or_rate_limit("Claude usage limit reached. Resets at 02:00 UTC") is not None
+    assert detect_quota_or_rate_limit("RESOURCE_EXHAUSTED: quota exceeded") is not None
+    assert detect_quota_or_rate_limit("AssertionError: expected 0 got 1") is None
 
 
 def test_selftest_host_mode_passes(repo_root: Path) -> None:
@@ -349,6 +380,7 @@ def test_language_agnostic_product_profiles_go_and_typescript(
             "README.md",
             ".agents",
             "specs",
+            "factory/architecture.md",
             "factory/config",
             "factory/registry",
         ):

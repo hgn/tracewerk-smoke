@@ -99,6 +99,7 @@ def validate_agents_and_budgets(repo_root: Path, report: ValidationReport) -> No
 
     _check_line_limit(repo_root / "AGENTS.md", limits.agents_md, report)
     _check_line_limit(repo_root / "README.md", limits.readme_md, report)
+    _check_line_limit(repo_root / "factory/architecture.md", limits.architecture_md, report)
 
     for rule_file in sorted((repo_root / ".agents/rules").glob("*.md")):
         _check_line_limit(rule_file, limits.rule_md, report)

@@ -20,3 +20,4 @@ rule_md = 50
 role_md = 40
 skill_md = 150
 adr_md = 60
+architecture_md = 320

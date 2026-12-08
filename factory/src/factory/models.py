@@ -61,7 +61,7 @@ class RoleCard(StrictModel):
     mount_ro: list[str] = Field(default_factory=list)
     mount_rw: list[str] = Field(default_factory=list)
     hidden: list[str] = Field(default_factory=list)
-    network: Literal["none", "llm-only"] = "llm-only"
+    network: Literal["none", "unrestricted"] = "unrestricted"
     skills: list[str] = Field(default_factory=list)
 
 
@@ -100,6 +100,7 @@ class LineLimits(StrictModel):
     role_md: int = Field(ge=20)
     skill_md: int = Field(ge=30)
     adr_md: int = Field(ge=20)
+    architecture_md: int = Field(ge=100)
 
 
 class BudgetsConfig(StrictModel):

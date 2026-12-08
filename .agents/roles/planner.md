@@ -4,7 +4,7 @@ trigger: Start of an open slice ticket (fresh context)
 mount_ro: [specs, product, tests/component]
 mount_rw: []
 hidden: [holdout]
-network: llm-only
+network: unrestricted
 skills: [research-codebase, plan-ticket]
 ---
 

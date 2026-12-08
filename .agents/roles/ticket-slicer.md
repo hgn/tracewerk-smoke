@@ -4,7 +4,7 @@ trigger: After baseline lock (Gate 1)
 mount_ro: [specs]
 mount_rw: []
 hidden: [product, tests/component, holdout]
-network: llm-only
+network: unrestricted
 skills: [slice-tickets]
 ---
 

@@ -8,6 +8,30 @@ from typing import Any, Protocol
 
 from factory.models import AgentRunResult, RoleModelConfig
 
+_QUOTA_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\b429\b"),
+    re.compile(r"rate[\s_-]*limit", re.IGNORECASE),
+    re.compile(r"quota[\s_-]*exceeded|resource_exhausted", re.IGNORECASE),
+    re.compile(r"(usage|plan|session)[\s_-]*limit[\s_-]*reached", re.IGNORECASE),
+    re.compile(r"too many requests|credit balance|overloaded_error", re.IGNORECASE),
+    re.compile(r"limit reached.*resets", re.IGNORECASE),
+)
+
+
+class QuotaExceededError(RuntimeError):
+    """Raised when an LLM CLI hits a provider quota or rate limit (not a ticket strike)."""
+
+
+def detect_quota_or_rate_limit(output_text: str) -> str | None:
+    """Return the first matching quota or rate-limit line, or None."""
+    for line in output_text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if any(pattern.search(stripped) for pattern in _QUOTA_PATTERNS):
+            return stripped[:200]
+    return None
+
 
 @dataclass(frozen=True)
 class InvocationSpec:
@@ -15,6 +39,7 @@ class InvocationSpec:
     model_cfg: RoleModelConfig
     prompt: str
     schema_path: Path | None = None
+    schema_json: str | None = None
 
 
 @dataclass(frozen=True)
@@ -246,8 +271,21 @@ class AgyAdapter(_BaseJsonAdapter):
             "--print-timeout",
             f"{spec.model_cfg.timeout_seconds}s",
         ]
-        if spec.schema_path is not None:
-            cmd.extend(["--json-schema", str(spec.schema_path)])
+        if spec.schema_json is not None:
+            compact = json.dumps(json.loads(spec.schema_json), separators=(",", ":"))
+            cmd.extend(["--json-schema", compact])
+        elif spec.schema_path is not None:
+            if not spec.schema_path.is_file():
+                msg = (
+                    "ClaudeAdapter requires schema_json or a readable local schema_path "
+                    f"(claude --json-schema expects raw JSON, not a path): {spec.schema_path}"
+                )
+                raise ValueError(msg)
+            compact = json.dumps(
+                json.loads(spec.schema_path.read_text(encoding="utf-8")),
+                separators=(",", ":"),
+            )
+            cmd.extend(["--json-schema", compact])
         cmd.extend(["--print", spec.prompt])
         return cmd
 
@@ -268,8 +306,21 @@ class ClaudeAdapter(_BaseJsonAdapter):
             "json",
             "--no-session-persistence",
         ]
-        if spec.schema_path is not None:
-            cmd.extend(["--json-schema", str(spec.schema_path)])
+        if spec.schema_json is not None:
+            compact = json.dumps(json.loads(spec.schema_json), separators=(",", ":"))
+            cmd.extend(["--json-schema", compact])
+        elif spec.schema_path is not None:
+            if not spec.schema_path.is_file():
+                msg = (
+                    "ClaudeAdapter requires schema_json or a readable local schema_path "
+                    f"(claude --json-schema expects raw JSON, not a path): {spec.schema_path}"
+                )
+                raise ValueError(msg)
+            compact = json.dumps(
+                json.loads(spec.schema_path.read_text(encoding="utf-8")),
+                separators=(",", ":"),
+            )
+            cmd.extend(["--json-schema", compact])
         cmd.append(spec.prompt)
         return cmd
 

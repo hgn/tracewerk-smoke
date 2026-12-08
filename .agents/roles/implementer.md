@@ -4,7 +4,7 @@ trigger: Ticket with approved plan or review findings (< 3 strikes)
 mount_ro: [specs, tests/component]
 mount_rw: [product]
 hidden: [holdout]
-network: llm-only
+network: unrestricted
 skills: [implement-ticket, systematic-debugging, verification-before-completion]
 ---
 

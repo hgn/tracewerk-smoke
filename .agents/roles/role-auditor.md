@@ -4,7 +4,7 @@ trigger: Periodic schedule (nightly or milestone) or after mutation run
 mount_ro: [specs, product, tests/component, factory, .agents]
 mount_rw: []
 hidden: [holdout]
-network: llm-only
+network: unrestricted
 skills: [role-audit, mutation-audit, rule-hygiene]
 ---
 

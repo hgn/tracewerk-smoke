@@ -9,7 +9,13 @@ from typing import Annotated
 
 import typer
 
-from factory.adapters import InvocationSpec, UsageMetrics, get_adapter
+from factory.adapters import (
+    InvocationSpec,
+    QuotaExceededError,
+    UsageMetrics,
+    detect_quota_or_rate_limit,
+    get_adapter,
+)
 from factory.config import find_repo_root, load_budgets_config, load_role_cards, load_roles_config
 from factory.gates import run_entry_gate, run_exit_gate, run_ticket_gate
 from factory.github import (
@@ -343,8 +349,13 @@ def _execute_role(
         for name in target_skills
         if (root / f".agents/skills/{name}/schema.json").is_file()
     ]
+    schema_json: str | None = None
     if len(schema_pairs) == 1:
         host_schema_path, container_schema_path = schema_pairs[0]
+        schema_json = json.dumps(
+            json.loads(host_schema_path.read_text(encoding="utf-8")),
+            separators=(",", ":"),
+        )
 
     model_cfg = roles_cfg.roles[role]
     adapter = get_adapter(model_cfg.adapter)
@@ -357,6 +368,7 @@ def _execute_role(
             model_cfg=model_cfg,
             prompt=full_prompt,
             schema_path=container_schema_path,
+            schema_json=schema_json,
         )
     )
 
@@ -383,9 +395,23 @@ def _execute_role(
         if not podman_available():
             msg = "podman is not installed locally."
             raise RuntimeError(msg)
-        proc = subprocess.run(pod_cmd, capture_output=True, text=True, check=False)
+        try:
+            proc = subprocess.run(
+                pod_cmd,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=model_cfg.timeout_seconds,
+            )
+        except subprocess.TimeoutExpired:
+            msg = f"role '{role}' exceeded timeout ({model_cfg.timeout_seconds}s)."
+            raise RuntimeError(msg) from None
         if proc.returncode != 0:
-            raise RuntimeError(proc.stderr or proc.stdout or f"exit code {proc.returncode}")
+            combined = "\n".join(part for part in (proc.stderr, proc.stdout) if part).strip()
+            quota_hit = detect_quota_or_rate_limit(combined)
+            if quota_hit is not None:
+                raise QuotaExceededError(quota_hit)
+            raise RuntimeError(combined or f"exit code {proc.returncode}")
         result, usage = adapter.parse_output_with_usage(
             role,
             proc.stdout,
@@ -422,6 +448,9 @@ def run(
             holdout_root=holdout_root,
             dry_run=dry_run,
         )
+    except QuotaExceededError as exc:
+        typer.echo(f"PAUSED (quota/rate-limit): {exc}", err=True)
+        raise typer.Exit(code=3) from None
     except (ValueError, RuntimeError, PermissionError) as exc:
         typer.echo(f"ERROR: {exc}", err=True)
         raise typer.Exit(code=1) from None
@@ -438,6 +467,9 @@ def ticket(
     no_github: Annotated[
         bool, typer.Option("--no-github", help="Skip GitHub branch/PR/label updates")
     ] = False,
+    no_auto_merge: Annotated[
+        bool, typer.Option("--no-auto-merge", help="Leave approved PR open for human inspection")
+    ] = False,
     repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
 ) -> None:
     """Run one vertical slice (planner -> implementer -> PR -> reviewer) with 3-strikes HALT."""
@@ -449,9 +481,10 @@ def ticket(
         raise typer.Exit(code=1)
 
     roles_cfg = load_roles_config(root)
-    max_strikes = load_budgets_config(root).loop.max_strikes_same_finding
-    tracker = StrikeTracker(max_strikes=max_strikes)
+    loop_budget = load_budgets_config(root).loop
+    tracker = StrikeTracker(max_strikes=loop_budget.max_strikes_same_finding)
     journal_steps: list[JournalStep] = []
+    ticket_start = time.monotonic()
 
     issue_title = f"[SLICE] Issue #{issue}"
     issue_context = f"GitHub issue #{issue}"
@@ -462,14 +495,21 @@ def ticket(
         set_issue_status(root, issue, "status:in-progress")
 
     t0 = time.monotonic()
-    plan_payload, _, plan_usage = _execute_role(
-        root,
-        "planner",
-        f"Research codebase and produce a minimal test-first plan for:\n\n{issue_context}",
-        skill="plan-ticket",
-        issue=issue,
-        dry_run=dry_run,
-    )
+    try:
+        plan_payload, _, plan_usage = _execute_role(
+            root,
+            "planner",
+            f"Research codebase and produce a minimal test-first plan for:\n\n{issue_context}",
+            skill="plan-ticket",
+            issue=issue,
+            dry_run=dry_run,
+        )
+    except QuotaExceededError as exc:
+        typer.echo(
+            f"PAUSED (quota/rate-limit) in planner for issue #{issue}: {exc}",
+            err=True,
+        )
+        raise typer.Exit(code=3) from None
     if dry_run:
         impl_payload, _, _ = _execute_role(
             root,
@@ -516,15 +556,33 @@ def ticket(
     impl_cfg = roles_cfg.roles["implementer"]
     rev_cfg = roles_cfg.roles["reviewer"]
 
-    for attempt in range(1, max_strikes + 1):
+    for attempt in range(1, loop_budget.max_iterations_per_ticket + 1):
+        elapsed_total = time.monotonic() - ticket_start
+        if elapsed_total > loop_budget.max_runtime_seconds_per_run:
+            reason = (
+                f"exceeded max runtime budget "
+                f"({elapsed_total:.0f}s > {loop_budget.max_runtime_seconds_per_run}s)"
+            )
+            if not no_github:
+                mark_issue_halt(root, issue, "coordinator", reason)
+            typer.echo(f"HALT: issue #{issue} {reason}.", err=True)
+            raise typer.Exit(code=2)
+
         t_impl = time.monotonic()
         impl_prompt = (
             f"Implement {issue_context}\n\nApproved plan:\n{json.dumps(plan_payload)}"
             + (f"\n\nFix these reviewer findings:\n{feedback}" if feedback else "")
         )
-        impl_payload, changed, impl_usage = _execute_role(
-            root, "implementer", impl_prompt, issue=issue
-        )
+        try:
+            impl_payload, changed, impl_usage = _execute_role(
+                root, "implementer", impl_prompt, issue=issue
+            )
+        except QuotaExceededError as exc:
+            typer.echo(
+                f"PAUSED (quota/rate-limit) in implementer for issue #{issue}: {exc}",
+                err=True,
+            )
+            raise typer.Exit(code=3) from None
         journal_steps.append(
             JournalStep(
                 role="implementer",
@@ -552,7 +610,7 @@ def ticket(
                 changed,
                 journal_steps,
                 reviewer_verdict="pending",
-                auto_merge_status="pending",
+                auto_merge_status="skipped (--no-auto-merge)" if no_auto_merge else "pending",
             )
             pr_url = commit_and_open_ticket_pr(
                 root,
@@ -563,13 +621,20 @@ def ticket(
             )
 
         t_rev = time.monotonic()
-        rev_payload, _, rev_usage = _execute_role(
-            root,
-            "reviewer",
-            f"Review changes ({', '.join(changed)}) for issue #{issue} against specs and DoD.",
-            skill="review-pr",
-            issue=issue,
-        )
+        try:
+            rev_payload, _, rev_usage = _execute_role(
+                root,
+                "reviewer",
+                f"Review changes ({', '.join(changed)}) for issue #{issue} against specs and DoD.",
+                skill="review-pr",
+                issue=issue,
+            )
+        except QuotaExceededError as exc:
+            typer.echo(
+                f"PAUSED (quota/rate-limit) in reviewer for issue #{issue}: {exc}",
+                err=True,
+            )
+            raise typer.Exit(code=3) from None
         journal_steps.append(
             JournalStep(
                 role="reviewer",
@@ -583,41 +648,61 @@ def ticket(
         )
         if rev_payload.get("status") == "ok":
             if not no_github and pr_url:
-                auto_ok, auto_detail = enable_pr_auto_merge(root, pr_url)
-                final_journal = format_execution_journal(
-                    issue,
-                    branch,
-                    attempt,
-                    changed,
-                    journal_steps,
-                    reviewer_verdict="approved",
-                    auto_merge_status="enabled" if auto_ok else f"failed ({auto_detail})",
-                )
-                post_pr_comment(root, pr_url, final_journal)
-                if not auto_ok:
-                    typer.echo(
-                        f"ERROR: issue #{issue} approved by reviewer on attempt {attempt}, "
-                        f"but GitHub auto-merge failed: {auto_detail}",
-                        err=True,
+                if no_auto_merge:
+                    final_journal = format_execution_journal(
+                        issue,
+                        branch,
+                        attempt,
+                        changed,
+                        journal_steps,
+                        reviewer_verdict="approved",
+                        auto_merge_status="skipped (--no-auto-merge)",
                     )
-                    raise typer.Exit(code=1)
-            typer.echo(
-                f"OK: issue #{issue} approved by reviewer on attempt {attempt}"
-                + (" (auto-merge enabled)." if (not no_github and pr_url) else ".")
+                    post_pr_comment(root, pr_url, final_journal)
+                else:
+                    auto_ok, auto_detail = enable_pr_auto_merge(root, pr_url)
+                    final_journal = format_execution_journal(
+                        issue,
+                        branch,
+                        attempt,
+                        changed,
+                        journal_steps,
+                        reviewer_verdict="approved",
+                        auto_merge_status="enabled" if auto_ok else f"failed ({auto_detail})",
+                    )
+                    post_pr_comment(root, pr_url, final_journal)
+                    if not auto_ok:
+                        typer.echo(
+                            f"ERROR: issue #{issue} approved by reviewer on attempt {attempt}, "
+                            f"but GitHub auto-merge failed: {auto_detail}",
+                            err=True,
+                        )
+                        raise typer.Exit(code=1)
+            suffix = (
+                " (awaiting human merge)."
+                if no_auto_merge
+                else (" (auto-merge enabled)." if (not no_github and pr_url) else ".")
             )
+            typer.echo(f"OK: issue #{issue} approved by reviewer on attempt {attempt}{suffix}")
             return
 
         summary = str(rev_payload.get("summary", "review failed"))
-        strikes, should_halt = tracker.record(f"GH-{issue}", summary)
+        raw_findings = rev_payload.get("findings")
+        findings_list: list[dict[str, object]] = (
+            [item for item in raw_findings if isinstance(item, dict)]
+            if isinstance(raw_findings, list)
+            else []
+        )
+        strikes, should_halt = tracker.record_findings(f"GH-{issue}", findings_list, summary)
         if should_halt:
             reason = f"{strikes} identical reviewer findings: {summary}"
             if not no_github:
                 mark_issue_halt(root, issue, "reviewer", reason)
             typer.echo(f"HALT: issue #{issue} hit {reason}", err=True)
             raise typer.Exit(code=2)
-        feedback = json.dumps(rev_payload.get("findings", []))
+        feedback = json.dumps(findings_list)
 
-    reason = f"exceeded max attempts ({max_strikes})"
+    reason = f"exceeded max iterations ({loop_budget.max_iterations_per_ticket})"
     if not no_github:
         mark_issue_halt(root, issue, "coordinator", reason)
     typer.echo(f"HALT: issue #{issue} {reason}.", err=True)

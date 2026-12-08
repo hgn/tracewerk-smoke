@@ -4,7 +4,7 @@ trigger: After release candidate build (optional)
 mount_ro: [specs/hlr.yaml, specs/spec.md]
 mount_rw: []
 hidden: [product, tests/component, holdout]
-network: llm-only
+network: unrestricted
 skills: [exploratory-qa]
 ---
 

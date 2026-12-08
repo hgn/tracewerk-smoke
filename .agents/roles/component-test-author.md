@@ -4,7 +4,7 @@ trigger: After baseline lock (Gate 1), parallel to implementation
 mount_ro: [specs]
 mount_rw: [tests/component]
 hidden: [product, holdout]
-network: llm-only
+network: unrestricted
 skills: [write-component-tests, verification-before-completion]
 ---
 
