@@ -1,42 +1,77 @@
 # Factory Architecture
 
-Leitbild der agentischen Software-Fabrik für **Tracewerk**: dauerhaft wartbar, skalierbar, rot-frei, autark.
+Leitbild der agentischen Software-Fabrik für **Tracewerk**: einfache Strukturen, physische Grenzen, null Daten-Rot, dauerhaft autarker Betrieb.
 
-## 1. Kernprinzipien
-- **$\text{Agent} = \text{Model} + \text{Harness}$.** Qualität entsteht im deterministischen Harness (Grenzen, Sensoren, Tore), nicht durch lange Prompts.
-- **Ausführbarer Vertrag statt Prosa.** Jede prüfbare Regel lebt als Code/Validator in `factory/` und CI, nicht nur als Markdown-Bitte.
-- **Physische Isolation statt Vertrauen.** Verbotene Daten sind im Container nicht gemountet; geschützte Pfade sind Kernel-`:ro`.
-- **Zustand außerhalb des Kontexts.** Kein Wissen lebt nur in Chat-Sitzungen; Wahrheit liegt in `specs/`, `factory/` und GitHub.
-- **Anti-Rot als First-Class-Ziel.** Harte Zeilenlimits, maschinenlesbares YAML/JSON, keine Log-Ablagerungen in Git, aktive Regel-Bereinigung.
-- **Doppelter Fix.** Jeder durchgerutschte Fehler wird im Produkt *und* in der Fabrik (Test, Validator oder Regel) behoben.
+---
 
-## 2. Warum diese Verzeichnisstruktur (6 Ordner + 1 Orphan-Branch)
-- **Root-Disziplin:** Genau 6 Top-Level-Ordner (`.agents/`, `.github/`, `specs/`, `factory/`, `product/`, `tests/`) plus `AGENTS.md` und `README.md`. Kein loser `docs/`-Friedhof.
-- **`.agents/`** folgt dem offenen `agentskills.io`- & Antigravity-Standard (`rules/`, `roles/`, `skills/<name>/SKILL.md`) mit Progressive Disclosure.
-- **`.github/`** kapselt die komplette Control-Plane (Issue Forms, Projects-v2-Leitstand, `CODEOWNERS`, deterministische CI-/Gate-Workflows ohne KI).
-- **`specs/`** bündelt den gesamten verbindlichen Vertrag (`hlr.yaml`, `requirements.yaml`, `glossary.yaml`, `spec.md`, `adr/`, `baseline.lock.json`) in **einem** `:ro`-Mount.
-- **`factory/`** hält die Engine (`uv`, striktes Python), Containerfiles, Configs (`roles.toml`, `budgets.toml`, `ratchet.json`), langlebige Register (`error-classes.yaml`, `experiments.yaml`) und den Factory-TÜV.
-- **`product/` & `tests/component/`** trennen Code/Unit-Tests (`:rw`) sauber von unabhängigen Komponententests (`:ro`).
-- **Orphan-Branch `holdout/main`** trennt gesperrte E2E-Abnahmetests physisch von der `main`-Historie, ohne ein zweites GitHub-Repo pflegen zu müssen.
+## 1. Repository- & Isolations-Architektur (Verzeichnisebene)
 
-## 3. Sicherheits- & Isolationsmodell (Rootless Podman)
-1. **Host-Orchestrator (`factory`)** ist der einzige Prozess mit Git-Historie und `GH_TOKEN`.
-2. Vor jedem Agenten-Lauf exportiert `factory` einen **`.git`-freien Snapshot** der erlaubten Pfade in ein ephemeres Arbeitsverzeichnis.
-3. Der Rootless-Podman-Container startet gehärtet (`--read-only`, `--cap-drop=ALL`, `--security-opt=no-new-privileges`, Memory-/CPU-/Zeit-Limits, kein `GH_TOKEN`).
-4. **Mount-Grenzen:**
-   - `implementer`: `specs/:ro`, `tests/component/:ro`, `product/:rw`, `holdout/main` unsichtbar.
-   - `component-test-author`: `specs/:ro`, `tests/component/:rw`, `product/` unsichtbar.
-   - `holdout-test-author`: `specs/:ro`, `holdout/:rw`, `product/` & `tests/component/` unsichtbar.
-   - `reviewer`: alles `:ro` + PR-Diff, kein Schreibzugriff.
-5. Nach Container-Ende validiert der Host den Diff gegen die Rollen-Whitelist, committet in einen Worktree-Branch und öffnet/aktualisiert den PR via `gh`.
-6. **Ausgangstor (ohne KI):** Führt Build + Unit + Component + Holdout in einem Netzwerk-isolierten Container aus (`--network=none`) und liefert bei Holdout-Fehlern ausschließlich `{req_id, test_id, status, observed_behavior}` zurück.
+![Repository Layout and Container Isolation](assets/repo-and-isolation.jpg)
 
-## 4. Rollen-, Modell- & Skill-Design
-- **Ein Ökosystem (`agy`) + Adapter:** `agy` bedient nativ Gemini 4 und Claude 5.5 inkl. `--json-schema`. Der schlanke `AgentAdapter` erlaubt bei Bedarf punktuelle Zweitmeinungen über `codex` oder `claude`.
-- **Modell-Unabhängigkeit:** Umsetzer-Modell ≠ Reviewer-/Konsistenzprüfer-/Test-Autor-Modell (konfiguriert in `factory/config/roles.toml`).
-- **Progressive Skills:** Jeder Workflow-Schritt hat einen schmalen Skill (≤ 150 Zeilen, Imperativ, klares Output-Schema), damit Agenten immer in der 40–60-%-Smart-Zone ihres Kontextfensters bleiben.
+Alle Artefakte leben in **einem einzigen GitHub-Repo** (`hgn/tracewerk`, SHA-256), getrennt in genau **6 Top-Level-Ordner auf `main`** und einen historienfreien **Orphan-Branch `holdout/main`**:
 
-## 5. Drei Schleifen, vier Tore, halb-autonomer Betrieb
-- **Äußere Schleife (Baseline):** HLR (Mensch) → Grilling/Glossar/ADRs → abg. Req & Spec → unabhängige Konsistenzprüfung → **Tor 1 (Baseline-Abnahme + SHA256-Lock)** → Tickets + parallele Test-Autoren → **Tor 2 (Ticket-Tor)**.
-- **Innere Schleife (Ticket):** Nächstes Ticket → Plan → Umsetzer (Ticket-Level Test-First) → deterministische CI + Komponententests + unabhängiger Reviewer → **Auto-Merge** bei Grün; **HALT-Issue** nach 3 identischen Fehlversuchen oder Budget-Ende.
-- **Ausgang & Betrieb:** **Tor 3 (Ausgangstor: alle Tests + Holdout + Ratchet + Traceability)** → **Tor 4 (menschliche Release-Freigabe)** → Rückschleife für Defects/Features (Pflicht-Escape-Analyse).
+```text
+tracewerk/                          # Branch: main
+├── AGENTS.md                       # <= 80 Zeilen: Einstieg, Rangfolge, Kommandos
+├── README.md                       # <= 50 Zeilen: Kurzüberblick für Menschen
+├── .agents/                        # Standard: agentskills.io + Antigravity
+│   ├── rules/                      # 3 immer aktive Basisregeln (<= 50 Zeilen/Datei)
+│   ├── roles/                      # 13 Rollenkarten (YAML-Mounts + <= 40 Zeilen)
+│   └── skills/<name>/SKILL.md      # 15 progressive Skills (<= 150 Zeilen, on-demand)
+├── .github/                        # Control-Plane: Issue Forms, CODEOWNERS, 5 CI-Workflows
+├── specs/                          # Einziger :ro-Vertragsordner (HLR, Req, Glossar, Spec, ADRs, Lock)
+├── factory/                        # Deterministische Engine (Python / uv), Container, Config, Register
+├── product/                        # Produktcode + Unit-Tests (Umsetzer :rw; erst nach Factory-TÜV)
+└── tests/component/                # Unabhängige Komponententests (Umsetzer :ro, ausführbar)
+
+Branch holdout/main                 # Orphan-Branch ohne gemeinsame Git-Historie mit main
+├── manifest.yaml                   # test_id -> req_ids (teils nur aus HLR)
+└── tests/                          # Gesperrte E2E-Abnahmetests (nur am Ausgangstor gemountet)
+```
+
+### Warum genau diese Struktur?
+- **Kein `docs/`-Friedhof & keine Log-Ablagerungen in Git:** ADRs liegen unter `specs/adr/` (Teil des `:ro`-Vertrags); Telemetrie und Release-Snapshots wandern in GitHub Actions / Release Artifacts.
+- **YAML/JSON vor Prosa:** `hlr.yaml`, `requirements.yaml`, `glossary.yaml`, `roles.toml`, `budgets.toml` und `ratchet.json` sind eindeutig und zu 100 % maschinenvalidierbar.
+- **Physische Sperre trotz Single-Repo:** Nur der Host-Orchestrator (`factory`) besitzt `.git` und `GH_TOKEN`. Jeder Rootless-Podman-Container startet gehärtet (`--read-only`, `--cap-drop=ALL`, `--security-opt=no-new-privileges`) auf einem `.git`-freien Snapshot mit strikten `:ro`/`:rw`-Mounts. Verbotene Pfade existieren im Container physisch nicht.
+
+---
+
+## 2. Rollen, Modell-Unabhängigkeit & Interaktion
+
+![Roles, Model Independence and Loops](assets/roles-and-loops.jpg)
+
+Grundregel: **Autor ≠ Prüfer ≠ Merger** und **Umsetzer-Modellfamilie ≠ Prüfer-/Test-Autor-Modellfamilie** (erzwungen durch `factory validate` anhand von `factory/config/roles.toml`).
+
+| Rolle | Motor / Familie | Mount `:ro` | Mount `:rw` | Unsichtbar | Übergibt an |
+| --- | --- | --- | --- | --- | --- |
+| **Mensch** | Mensch | alles | `specs/hlr.yaml`, Tore | – | `req-reviewer`, `specifier`, Tor 1 & Tor 4 |
+| **Koordinator / Tore / CI** | Deterministisch (*kein KI*) | alles | GitHub / Locks | – | Startet Rollen, erzwingt 3-Strikes, Ratchet & Auto-Merge |
+| `req-reviewer` | `agy` / Claude 5.5 | `specs` | – | `product`, `tests`, `holdout` | Mensch (`clarification`-Issues) |
+| `specifier` | `agy` / Gemini 4 | `specs/hlr.yaml` | `glossary`, `adr`, `spec.md` | `product`, `tests`, `holdout` | `req-author` (ohne Kontext-Reset) |
+| `req-author` | `agy` / Gemini 4 | `hlr`, `glossary`, `adr`, `spec` | `specs/requirements.yaml` | `product`, `tests`, `holdout` | `consistency-checker` |
+| `consistency-checker` | `agy` / Claude 5.5 | `specs` | – | `product`, `tests`, `holdout` | Mensch (Tor 1: Baseline-Abnahme) |
+| `ticket-slicer` | `agy` / Gemini 4 | `specs` | – | `product`, `tests`, `holdout` | GitHub Issues (`type:slice`) |
+| `planner` | `agy` / Gemini 4 | `specs`, `product`, `tests/component` | – | `holdout` | `implementer` (Plan-JSON, frischer Kontext) |
+| `implementer` | `agy` / Gemini 4 | `specs`, `tests/component` | `product` | `holdout` | Host-Diff-Check → PR → `reviewer` & CI |
+| `reviewer` | `agy` / Claude 5.5 | `specs`, `product`, `tests/component` | – | `holdout` | Auto-Merge (bei `ok`) oder Befund an `implementer` |
+| `component-test-author` | `agy` / Claude 5.5 | `specs` | `tests/component` | `product`, `holdout` | `main` (für `implementer` danach `:ro`) |
+| `holdout-test-author` | `agy` / Claude 5.5 | `specs` | `holdout` | `product`, `tests/component` | `holdout/main` (nur im Ausgangstor ausgeführt) |
+| `escape-analyst` | `agy` / Claude 5.5 | `specs`, `product`, `tests`, `factory` | `factory/registry` | `holdout` | Doppelter Fix: Produkt-Ticket + Fabrik-Validator/Regel |
+| `role-auditor` | `agy` / Claude 5.5 | `specs`, `product`, `tests`, `factory`, `.agents` | – | `holdout` | Mensch (`type:audit`-Entscheidungs-Issues) |
+| `exploratory-qa` *(opt.)* | `agy` / Gemini 4 | `specs/hlr.yaml`, `specs/spec.md` | – | `product`, `tests`, `holdout` | Mensch / `defect`-Issues gegen Release-Kandidat |
+
+*(Über `AgentAdapter` lassen sich einzelne Rollen in `factory/config/roles.toml` jederzeit ohne Code-Änderung auf `claude` oder `codex` umstellen.)*
+
+---
+
+## 3. Kernprinzipien & Qualitäts-Schutzschilde
+
+- **$\text{Agent} = \text{Model} + \text{Harness}$.** Qualität entsteht im deterministischen Harness (Validatoren, Mount-Grenzen, Ratchet), nicht durch lange Prosa-Prompts.
+- **Frischer Kontext je Schritt.** Jeder Container-Lauf erhält per Least-Privilege nur `AGENTS.md`, `.agents/rules/`, seine eigene Rollenkarte und seine eigenen Skills (bleibt in der 40–60-%-Smart-Zone).
+- **Widerspruch heißt `HALT`.** Rangfolge: `specs/hlr.yaml` > `specs/requirements.yaml` > `specs/adr/` > `specs/spec.md` > GitHub Issue > Plan. Kein Agent löst Widersprüche selbst auf.
+- **Halb-autonome Schleifen & 4 Tore:**
+  1. **Tor 1 (Eingangstor):** Mensch nimmt Konsistenzbericht & `specs/` ab → `factory gate entry` erzeugt `specs/baseline.lock.json` (SHA256).
+  2. **Tor 2 (Ticket-Tor):** Gesperrte Baseline unverändert, `## Offene Fragen` leer.
+  3. **Innere Schleife:** Ticket-Level Test-First → CI + Komponententests + Zweitmodell-Reviewer → **Auto-Merge** bei Grün; **HALT** nach 3 identischen Befunden oder Budget-Ende.
+  4. **Tor 3 (Ausgangstor, `--network=none`) & Tor 4 (Release):** Unit + Component + Holdout + Ratchet → bei Holdout-Rot wird nur `{test_id, req_ids, status, observed_behavior}` gemeldet (nie Testcode); bei Grün folgt menschliche Release-Freigabe mit Nachweispaket.
+- **Anti-Rot ab Tag 1:** Harte Zeilenlimits (`AGENTS.md` ≤ 80, Rules ≤ 50, Roles ≤ 40, Skills ≤ 150, ADRs ≤ 60), Ratchet (`factory/config/ratchet.json`), Pflicht-Escape-Analyse bei jedem Defect und `factory selftest` (8-Punkte-Factory-TÜV).

@@ -16,6 +16,9 @@ permissions:
   contents: write
   issues: read
 
+env:
+  GIT_DEFAULT_HASH: sha256
+
 jobs:
   exit-gate:
     runs-on: ubuntu-latest

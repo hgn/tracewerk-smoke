@@ -9,6 +9,9 @@ permissions:
   contents: read
   issues: write
 
+env:
+  GIT_DEFAULT_HASH: sha256
+
 jobs:
   nightly-check:
     runs-on: ubuntu-latest
