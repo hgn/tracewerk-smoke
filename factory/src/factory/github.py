@@ -241,7 +241,14 @@ def set_issue_status(repo_root: Path, issue_number: str, target_status: str) -> 
     _run_gh(args, cwd=repo_root)
 
 
-def mark_issue_halt(repo_root: Path, issue_number: str, sender: str, reason: str) -> None:
+def mark_issue_halt(
+    repo_root: Path,
+    issue_number: str,
+    sender: str,
+    reason: str,
+    *,
+    journal_md: str | None = None,
+) -> None:
     _run_gh(
         [
             "issue",
@@ -260,6 +267,8 @@ def mark_issue_halt(repo_root: Path, issue_number: str, sender: str, reason: str
         f"- **Reason:** {reason}\n"
         f"- **Action:** Resolve in issue, remove `gate:halt`, restore `status:open`, and re-run.\n"
     )
+    if journal_md:
+        comment += f"\n{journal_md}"
     _run_gh(["issue", "comment", str(issue_number), "--body", comment], cwd=repo_root)
 
 

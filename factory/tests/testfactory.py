@@ -5,18 +5,21 @@ import shutil
 from pathlib import Path
 
 import pytest
+from typer.testing import CliRunner
 
-from factory.adapters import InvocationSpec, detect_quota_or_rate_limit, get_adapter
+from factory.adapters import InvocationSpec, UsageMetrics, detect_quota_or_rate_limit, get_adapter
+from factory.cli import app as cli_app
 from factory.config import (
     find_repo_root,
     load_product_profile,
     load_role_cards,
     load_roles_config,
 )
-from factory.gates import has_open_questions
+from factory.gates import GateResult, has_open_questions
 from factory.github import (
     GhResult,
     JournalStep,
+    TicketIssue,
     create_slice_issues,
     enable_pr_auto_merge,
     format_execution_journal,
@@ -435,3 +438,72 @@ def test_language_agnostic_product_profiles_go_and_typescript(
     bad_report = validate_repo(ts_repo)
     assert not bad_report.ok
     assert any("specs/bad_spec.md" in err for err in bad_report.errors)
+
+
+def test_ticket_halts_and_posts_journal_on_step_runtime_error(
+    monkeypatch: pytest.MonkeyPatch, repo_root: Path
+) -> None:
+    halt_calls: list[tuple[str, str, str, str | None]] = []
+    pr_comments: list[tuple[str, str]] = []
+
+    monkeypatch.setattr("factory.cli.run_ticket_gate", lambda _r: GateResult("ticket", True, []))
+    monkeypatch.setattr(
+        "factory.cli.fetch_issue",
+        lambda _r, n: TicketIssue(number=n, title="[SLICE] Demo", body="Do demo", labels=()),
+    )
+    monkeypatch.setattr("factory.cli.set_issue_status", lambda _r, _n, _s: None)
+    monkeypatch.setattr(
+        "factory.cli.commit_and_open_ticket_pr",
+        lambda _r, **_kw: "https://github.com/hgn/tracewerk/pull/42",
+    )
+
+    def fake_halt(
+        _r: Path,
+        issue_number: str,
+        sender: str,
+        reason: str,
+        *,
+        journal_md: str | None = None,
+    ) -> None:
+        halt_calls.append((issue_number, sender, reason, journal_md))
+
+    def fake_pr_comment(_r: Path, pr_url: str, body: str) -> GhResult:
+        pr_comments.append((pr_url, body))
+        return GhResult(ok=True, stdout="", stderr="")
+
+    def fake_execute(
+        _root: Path,
+        role: str,
+        _prompt: str,
+        **_kw: object,
+    ) -> tuple[dict[str, object], list[str], UsageMetrics]:
+        if role == "planner":
+            return {"status": "ok", "summary": "planned slice"}, [], UsageMetrics()
+        if role == "implementer":
+            return (
+                {"status": "ok", "summary": "built slice"},
+                ["product/app.py"],
+                UsageMetrics(),
+            )
+        msg = "role 'reviewer' exceeded timeout (600s)."
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr("factory.cli.mark_issue_halt", fake_halt)
+    monkeypatch.setattr("factory.cli.post_pr_comment", fake_pr_comment)
+    monkeypatch.setattr("factory.cli._execute_role", fake_execute)
+
+    runner = CliRunner()
+    res = runner.invoke(cli_app, ["ticket", "--issue", "42", "--repo-root", str(repo_root)])
+    assert res.exit_code == 2
+    assert len(halt_calls) == 1
+    issue_nr, sender, reason, journal = halt_calls[0]
+    assert issue_nr == "42"
+    assert sender == "reviewer"
+    assert "exceeded timeout" in reason
+    assert journal is not None
+    assert "| `planner` |" in journal
+    assert "| `implementer` |" in journal
+    assert "| `reviewer` |" in journal
+    assert "| `error` |" in journal
+    assert len(pr_comments) == 1
+    assert pr_comments[0][0].endswith("/pull/42")

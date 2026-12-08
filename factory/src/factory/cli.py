@@ -488,6 +488,32 @@ def ticket(
 
     issue_title = f"[SLICE] Issue #{issue}"
     issue_context = f"GitHub issue #{issue}"
+    branch = f"ticket/gh-{issue}"
+    pr_url = ""
+    changed: list[str] = []
+
+    def halt_on_step_error(role: str, started_at: float, attempt_num: int, exc: Exception) -> None:
+        cfg = roles_cfg.roles[role]
+        raw_err = str(exc).strip()
+        err_line = raw_err.splitlines()[0][:160] if raw_err else type(exc).__name__
+        journal_steps.append(
+            JournalStep(
+                role=role,
+                adapter=cfg.adapter,
+                model=cfg.model,
+                status="error",
+                elapsed_seconds=time.monotonic() - started_at,
+                detail=err_line[:120],
+            )
+        )
+        journal_md = format_execution_journal(issue, branch, attempt_num, changed, journal_steps)
+        if not no_github:
+            mark_issue_halt(root, issue, role, err_line, journal_md=journal_md)
+            if pr_url:
+                post_pr_comment(root, pr_url, journal_md)
+        typer.echo(f"HALT (error) in {role} for issue #{issue}: {err_line}", err=True)
+        raise typer.Exit(code=2)
+
     if not dry_run and not no_github:
         gh_issue = fetch_issue(root, issue)
         issue_title = gh_issue.title
@@ -510,6 +536,8 @@ def ticket(
             err=True,
         )
         raise typer.Exit(code=3) from None
+    except (RuntimeError, ValueError, PermissionError) as exc:
+        halt_on_step_error("planner", t0, 0, exc)
     if dry_run:
         impl_payload, _, _ = _execute_role(
             root,
@@ -546,13 +574,12 @@ def ticket(
     if plan_payload.get("status") == "halt":
         reason = str(plan_payload.get("summary", "planner halted"))
         if not no_github:
-            mark_issue_halt(root, issue, "planner", reason)
+            journal_md = format_execution_journal(issue, branch, 0, changed, journal_steps)
+            mark_issue_halt(root, issue, "planner", reason, journal_md=journal_md)
         typer.echo(f"HALT in planner: {reason}", err=True)
         raise typer.Exit(code=2)
 
     feedback = ""
-    pr_url = ""
-    branch = f"ticket/gh-{issue}"
     impl_cfg = roles_cfg.roles["implementer"]
     rev_cfg = roles_cfg.roles["reviewer"]
 
@@ -564,7 +591,10 @@ def ticket(
                 f"({elapsed_total:.0f}s > {loop_budget.max_runtime_seconds_per_run}s)"
             )
             if not no_github:
-                mark_issue_halt(root, issue, "coordinator", reason)
+                journal_md = format_execution_journal(
+                    issue, branch, attempt, changed, journal_steps
+                )
+                mark_issue_halt(root, issue, "coordinator", reason, journal_md=journal_md)
             typer.echo(f"HALT: issue #{issue} {reason}.", err=True)
             raise typer.Exit(code=2)
 
@@ -583,6 +613,8 @@ def ticket(
                 err=True,
             )
             raise typer.Exit(code=3) from None
+        except (RuntimeError, ValueError, PermissionError) as exc:
+            halt_on_step_error("implementer", t_impl, attempt, exc)
         journal_steps.append(
             JournalStep(
                 role="implementer",
@@ -597,7 +629,10 @@ def ticket(
         if impl_payload.get("status") == "halt":
             reason = str(impl_payload.get("summary", "implementer halted"))
             if not no_github:
-                mark_issue_halt(root, issue, "implementer", reason)
+                journal_md = format_execution_journal(
+                    issue, branch, attempt, changed, journal_steps
+                )
+                mark_issue_halt(root, issue, "implementer", reason, journal_md=journal_md)
             typer.echo(f"HALT in implementer: {reason}", err=True)
             raise typer.Exit(code=2)
 
@@ -635,6 +670,8 @@ def ticket(
                 err=True,
             )
             raise typer.Exit(code=3) from None
+        except (RuntimeError, ValueError, PermissionError) as exc:
+            halt_on_step_error("reviewer", t_rev, attempt, exc)
         journal_steps.append(
             JournalStep(
                 role="reviewer",
