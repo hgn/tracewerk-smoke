@@ -36,7 +36,7 @@ Branch holdout/main                 # Orphan branch with zero shared Git history
 
 ![Factory roles, model independence, gates, and feedback loops](assets/roles-and-loops.png)
 
-Hard rule: **Author != Verifier != Merger**, and **builder model family != verifier and test-author model family** (enforced by `factory validate` from `factory/config/roles.toml`). By policy, the factory uses **zero Claude models** (to protect a small Claude quota): Gemini 4 (`agy`, with `hydrogen-high` as the fast, low-cost workhorse and `neon` for spec/planning) pairs with OpenAI Codex (`codex` / `gpt-6.2-astra`) for all independent verifier and test-author roles. `AgentAdapter` switches seamlessly between `agy` and `codex` (and optionally `claude`) via `factory/config/roles.toml` with zero code changes.
+Hard rule: **Author != Verifier != Merger**, and **builder model family != verifier and test-author model family** (enforced by `factory validate` from `factory/config/roles.toml`). The factory uses **Google Gemini 4 (`agy`)** for builder roles (`hydrogen-high` as the fast low-cost workhorse, `neon` for spec/planning) and **Claude Code CLI (`claude` / `sonnet`)** for independent verification and blind test authoring (zero Codex models; `sonnet` keeps the 20 EUR Claude Pro budget sustainable). `AgentAdapter` switches cleanly between `agy` and `claude` via `factory/config/roles.toml` with zero code changes.
 
 > [!NOTE]
 > **Who writes the product code?** Only **one** role ever writes application code and unit tests in `product/`: **`implementer`** (`agy` / `gemini-4-hydrogen-high`). All other 10 agent roles are read-only or blind toward `product/`. They prepare specs and plans beforehand, verify outputs independently afterward, or harden the factory after defects.
@@ -48,7 +48,7 @@ Hard rule: **Author != Verifier != Merger**, and **builder model family != verif
 Agents **never talk directly to each other** and never poll GitHub in a background loop:
 - **Trigger (push or manual, zero polling):** You either run `factory ticket --issue <nr>` at your terminal, or attach the GitHub label `run:agent` (or trigger `dispatch.yml`), which pushes an event to your local self-hosted Podman runner.
 - **Gate 2 (`Ticket Gate`):** Before any slice runs, the host verifies `specs/baseline.lock.json` (SHA-256 intact) and confirms `## Open Questions` is empty. Gate 2 is a contract safety lock, not a queue poller.
-- **Host-mediated handoffs (`planner` -> `implementer` -> `reviewer`):** The host spawns an ephemeral `planner` container, collects its validated Plan JSON (`schema.json`), and destroys the container. Next, it spawns a fresh `implementer` container passing that Plan JSON as input, verifies the `product/` diff against `allowed_paths`, opens the PR, and destroys the container. Finally, it spawns a fresh `reviewer` container (`codex` / `gpt-6.2-astra`) to run the two-stage review. On `changes_requested`, the host passes the findings to a fresh `implementer` container (up to 3 identical strikes before `gate:halt`).
+- **Host-mediated handoffs (`planner` -> `implementer` -> `reviewer`):** The host spawns an ephemeral `planner` container, collects its validated Plan JSON (`schema.json`), and destroys the container. Next, it spawns a fresh `implementer` container passing that Plan JSON as input, verifies the `product/` diff against `allowed_paths`, opens the PR, and destroys the container. Finally, it spawns a fresh `reviewer` container (`claude` / `sonnet`) to run the two-stage review. On `changes_requested`, the host passes the findings to a fresh `implementer` container (up to 3 identical strikes before `gate:halt`).
 
 ### Human Operator
 
@@ -89,7 +89,7 @@ Turns high-level human intent into a complete, unambiguous, testable specificati
 
 ### Spec Auditor (`spec-auditor`)
 
-**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `high`, Model Family B) \
+**Owner:** Agent (`claude` / `sonnet`, effort `high`, Model Family B) \
 **Skills:** `review-hlr`, `consistency-check`
 
 Catches contradictions, missing non-goals, and untestable wording before baseline freeze. Audits `specs/hlr.yaml` before grilling and cross-checks all `specs/` files before Gate 1 using a second model family.
@@ -141,7 +141,7 @@ Delivers one vertical slice inside `product/` using ticket-level test-first disc
 
 ### PR Reviewer (`reviewer`)
 
-**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `medium`, Model Family B) \
+**Owner:** Agent (`claude` / `sonnet`, effort `medium`, Model Family B) \
 **Skills:** `review-pr`
 
 Independently gates every pull request before auto-merge so spec drift and weak tests never reach `main`. Runs a strict two-stage review (Stage 1 spec compliance, Stage 2 code and test quality) and emits structured approval or exact file/line findings.
@@ -153,7 +153,7 @@ Independently gates every pull request before auto-merge so spec drift and weak 
 
 ### Component Test Author (`component-test-author`)
 
-**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `high`, Model Family B) \
+**Owner:** Agent (`claude` / `sonnet`, effort `high`, Model Family B) \
 **Skills:** `write-component-tests`, `verification-before-completion`
 
 Builds independent black-box component tests that implementers execute but cannot modify. Writes interface tests covering happy paths, boundaries, error exit codes, and determinism, tagged with exact `REQ-IDs`.
@@ -166,7 +166,7 @@ Builds independent black-box component tests that implementers execute but canno
 
 ### Holdout Test Author (`holdout-test-author`)
 
-**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `high`, Model Family B) \
+**Owner:** Agent (`claude` / `sonnet`, effort `high`, Model Family B) \
 **Skills:** `write-holdout-tests`, `verification-before-completion`
 
 Builds locked end-to-end acceptance tests that serve as the final check at Exit Gate. Derives at least 30% of scenarios strictly from `specs/hlr.yaml` alone and maintains `holdout/manifest.yaml`.
@@ -179,7 +179,7 @@ Builds locked end-to-end acceptance tests that serve as the final check at Exit 
 
 ### Defect Analyst (`defect-analyst`)
 
-**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `medium`, Model Family B) \
+**Owner:** Agent (`claude` / `sonnet`, effort `medium`, Model Family B) \
 **Skills:** `triage-defect`, `escape-analysis`, `rule-hygiene`
 
 Ensures every post-integration bug triggers a double fix in both product and factory. Triages incoming defects (`duplicate`, `user-error`, `bugfix`, `req-change`), classifies the root escape cause, updates registries, and proposes deterministic guards or pruned rules.
@@ -192,7 +192,7 @@ Ensures every post-integration bug triggers a double fix in both product and fac
 
 ### Role Auditor (`role-auditor`)
 
-**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `medium`, Model Family B) \
+**Owner:** Agent (`claude` / `sonnet`, effort `medium`, Model Family B) \
 **Skills:** `role-audit`, `mutation-audit`, `rule-hygiene`
 
 Prevents silent architectural, test, operational, and governance rot over years of maintenance. Emits at most 5 prioritized decisions across 5 perspectives and classifies surviving mutation-test mutants into real test gaps vs equivalent mutants.
@@ -247,12 +247,37 @@ Catches real usability gaps and edge-case crashes on release candidates before u
 | [`role-audit`](../.agents/skills/role-audit/SKILL.md) | [Osmani / Multi-Role](https://addyosmani.com/blog/software-factories/) | Emit max 5 prioritized decisions across user, architecture, test, ops, and anti-rot | `role-auditor` | [`schema.json`](../.agents/skills/role-audit/schema.json) |
 | [`rule-hygiene`](../.agents/skills/rule-hygiene/SKILL.md) | [Harness Engineering](https://martinfowler.com/articles/exploring-gen-ai/tdd-in-the-agent-loop.html) | Turn deterministic rules into code validators and prune stale or duplicate prose rules | `defect-analyst`, `role-auditor` | process |
 
-## 4. How to Get Started (Empty Factory to First Release)
+## 4. Why Every Role Runs in a Container (and Alternatives)
+
+Running `implementer` and test suites in containers is obvious: generated code can crash, delete files, or try to cheat tests. Putting read-only roles like `planner` (Container 1) and `reviewer` (Container 3) in containers as well is a deliberate engineering trade-off for four reasons:
+
+### Why Hard Isolation Applies to Every Role (Including Read-Only Roles)
+1. **Kernel-enforced read-only, never prompt trust:** CLI agents (`agy`, `claude`) carry shell and file-edit tools. Telling a reviewer in prose "do not edit files" is only a suggestion; a helpful model still tries to "fix a small typo" during review. Kernel `:ro` mounts plus `--read-only` root FS make any write physically fail with `EROFS`.
+2. **Hard holdout and secret invisibility:** Even a read-only `planner` or `reviewer` running directly on the host sits next to `.git` (which contains `holdout/main` refs and objects), `GH_TOKEN`, `~/.ssh`, and host environment variables. A `.git`-free, token-free container guarantees neither `planner` nor `reviewer` can peek at `holdout/main` and leak holdout hints into Plan JSON or PR comments.
+3. **Zero session bleed across tickets:** Ephemeral containers (`--rm`, `--tmpfs /tmp`) guarantee zero leftover temp files, caches, or shell state carry over from Ticket #1 to Ticket #2.
+4. **One uniform execution path (anti-rot):** Every role goes through the exact same `stage_workspace -> podman run -> destroy` path in `factory/src/factory/podman.py`. Maintaining a second "host-mode" runner for read-only roles adds branching logic that drifts over time and weakens isolation guarantees.
+
+### Honest Trade-Offs and Alternatives
+
+Containers add image maintenance and ~0.5 to 1.5 seconds of startup overhead per role. Depending on your threat model and platform needs, four concrete alternatives exist:
+
+| Alternative | How It Works | Pros | Trade-Offs / What You Lose |
+| --- | --- | --- | --- |
+| **Rootless Podman for all roles** *(current choice)* | Every role runs in a hardened `--read-only --cap-drop=ALL` container on a `.git`-free snapshot | Strongest local/CI parity; zero `.git`/secret/holdout leaks; uniform code path; kernel `EROFS` for read-only roles | Requires Podman + two small Containerfiles; minor startup overhead per step |
+| **1. Bubblewrap (`bwrap`) Linux namespaces** | Host mounts only allowed dirs via `bwrap --ro-bind` without container images | Instant startup (~10 ms); no images to build; still true kernel mount isolation | Linux-only (no macOS/Windows parity); inherits host libraries instead of pinned OS image |
+| **2. Selective containers (writers only)** | Containers only for `implementer`, test authors, and Exit Gate; `planner` and `reviewer` run directly on host in CLI read-only mode | Slightly faster for planning and review; simpler debugging of read-only prompts | Relies on CLI sandbox flags instead of kernel mounts; must still stage `.git`-free dirs to hide `holdout/main`; two runner code paths |
+| **3. MicroVMs (Firecracker / Kata)** | Full separate Linux kernel per agent run | Defends even against kernel exploits or hostile supply-chain packages | Much heavier host setup and tooling complexity for a single-machine factory |
+| **4. Plain Git worktrees + CI guards (no OS sandbox)** | Agents run directly on host worktrees; `pr-gate.yml` and `CODEOWNERS` reject forbidden diffs afterward | Zero sandbox setup; works anywhere Git runs | Cannot stop read-leaks (`holdout/main`, `~/.ssh`, `GH_TOKEN`) or destructive local commands during execution |
+
+> [!TIP]
+> If container startup ever becomes a bottleneck on Linux, `factory/src/factory/podman.py` isolates all sandbox mechanics in one module, so swapping in `bwrap` (Alternative 1) for read-only roles is a contained, localized change.
+
+## 5. How to Get Started (Empty Factory to First Release)
 
 Follow these 9 steps in order when `specs/` and `product/` are empty. Every step explains **why** it exists and gives the exact command to run. Never skip Gate 1 or the factory selftest.
 
 ### Step 1: Verify Host and Build Container Images
-**Why:** Confirm that Rootless Podman locks, `agy`, `codex`, `gh`, and `holdout/main` work before creating any product spec.
+**Why:** Confirm that Rootless Podman locks, `agy`, `claude`, `gh`, and `holdout/main` work before creating any product spec.
 ```bash
 uv sync --directory factory
 uv run --directory factory factory doctor
@@ -307,7 +332,7 @@ specs/spec.md (via `write-spec`), and run `uv run --directory factory factory va
 ```
 
 ### Step 6: Second-Model Consistency Check and Gate 1 Freeze
-**Why:** An independent model family (`codex` / `gpt-6.2-astra`) cross-checks everything `specifier` wrote so blind spots do not enter implementation.
+**Why:** An independent model family (`claude` / `sonnet`) cross-checks everything `specifier` wrote so blind spots do not enter implementation.
 ```bash
 uv run --directory factory factory run spec-auditor --skill consistency-check \
   --prompt "Cross-check all files in specs/ before Baseline 1 freeze."
@@ -347,7 +372,7 @@ Commit `tests/component/` to `main` and push both `main` and `holdout/main`.
 **Why:** Building one ticket runs across **three separate containers with fresh context** to avoid context rot and self-review bias:
 1. **`planner`** (`gemini-4-neon-high`) compacts codebase facts and writes a minimal file-exact test-first plan.
 2. **`implementer`** (`gemini-4-hydrogen-high`, the fast, low-cost workhorse and the **only** role that writes `product/`) writes failing ticket tests first, implements the slice, and proves unit + component tests pass.
-3. **`reviewer`** (`codex` / `gpt-6.2-astra`, independent vendor family) runs the two-stage PR review (Stage 1 spec compliance, Stage 2 code quality). On green, GitHub CI auto-merges into `main`. On red, findings loop back to `implementer` (max 3 identical strikes -> `HALT`).
+3. **`reviewer`** (`claude` / `sonnet`, independent vendor family) runs the two-stage PR review (Stage 1 spec compliance, Stage 2 code quality). On green, GitHub CI auto-merges into `main`. On red, findings loop back to `implementer` (max 3 identical strikes -> `HALT`).
 
 Run one ticket end-to-end with one command (preview with `--dry-run` first):
 ```bash
@@ -367,7 +392,7 @@ Repeat for each ready ticket in `baseline-1` until all slice issues are `status:
 
 Trigger `.github/workflows/release.yml` (`workflow_dispatch`) with `milestone: baseline-1` and `release_tag: v0.1.0`. GitHub runs Exit Gate, uploads the evidence bundle, pauses at `release-approval` for your sign-off, and publishes the GitHub Release.
 
-## 5. Day-to-Day Operations
+## 6. Day-to-Day Operations
 
 > [!IMPORTANT]
 > **Where a Human Can Intervene Directly (Not Only via `hlr.yaml`)**
@@ -422,7 +447,7 @@ When an agent detects a spec contradiction or fails 3 times on the same finding,
   ```bash
   uv run --directory factory factory run <role> --skill <skill> --issue <nr> --prompt "<order>"
   ```
-  Add `--dry-run` first to inspect the exact hardened `podman run` command, mounts, and `--output-schema` / `--json-schema`.
+  Add `--dry-run` first to inspect the exact hardened `podman run` command, mounts, and `--json-schema`.
 - **GitHub-driven trigger (Self-Hosted Podman Runner):** Add label `run:agent` to an issue or trigger `.github/workflows/dispatch.yml` manually with `role` and `issue`.
 - **Automatic no-AI checks (GitHub-hosted):**
   - Every PR runs `pr-gate.yml` (anti-rot, schemas, role path guard) and `ci.yml` (lint, tests, selftest, ratchet).
@@ -432,7 +457,7 @@ When an agent detects a spec contradiction or fails 3 times on the same finding,
 - **Architecture and anti-rot audit:** Run `role-auditor` (`role-audit`) per milestone or monthly; review its max 5 `type:audit` issues and accept or reject each proposed decision.
 - **Pre-release user testing (optional):** Run `exploratory-qa` against the built release candidate before approving Gate 4; route any discovered bugs through the Defect Loop.
 
-## 6. Core Principles and Anti-Rot Summary
+## 7. Core Principles and Anti-Rot Summary
 
 - **Agent = Model + Harness:** Quality comes from deterministic guards (validators, container mounts, ratchet), not long prose prompts.
 - **Conflict means HALT:** Precedence is `specs/hlr.yaml` > `specs/requirements.yaml` > `specs/adr/` > `specs/spec.md` > GitHub Issue > Plan.

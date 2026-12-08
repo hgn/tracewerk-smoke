@@ -30,7 +30,7 @@ colors:
     fill: "#C7DFFE"
     border: "#1D4ED8"
     badge_bg: "#93C5FD"
-    usage: "Model B (Codex / GPT-6.2) independent verifiers, read-only specs, automated CI flows"
+    usage: "Model B (Claude Code / Sonnet) independent verifiers, read-only specs, automated CI flows"
 
   deterministic_and_hidden:
     fill: "#DCE3EC"

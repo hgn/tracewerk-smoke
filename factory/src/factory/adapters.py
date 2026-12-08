@@ -82,15 +82,21 @@ class ClaudeAdapter:
     name = "claude"
 
     def build_command(self, spec: InvocationSpec) -> list[str]:
-        return [
+        cmd = [
             "claude",
             "-p",
             "--model",
             spec.model_cfg.model,
+            "--effort",
+            spec.model_cfg.effort,
             "--output-format",
             "json",
-            spec.prompt,
+            "--no-session-persistence",
         ]
+        if spec.schema_path is not None:
+            cmd.extend(["--json-schema", str(spec.schema_path)])
+        cmd.append(spec.prompt)
+        return cmd
 
     def parse_output(self, role: str, raw_stdout: str) -> AgentRunResult:
         data = _extract_json_payload(raw_stdout)

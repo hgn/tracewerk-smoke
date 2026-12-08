@@ -59,17 +59,24 @@ def test_adapters_build_and_parse() -> None:
     assert res.role == "implementer"
     assert res.status == "ok"
 
-    assert get_adapter("claude").build_command(spec)[0] == "claude"
-    codex_cmd = get_adapter("codex").build_command(
+    claude_cmd = get_adapter("claude").build_command(
         InvocationSpec(
             role="reviewer",
-            model_cfg=cfg,
+            model_cfg=RoleModelConfig(
+                adapter="claude",
+                model="sonnet",
+                family="claude",
+                effort="medium",
+                timeout_seconds=300,
+            ),
             prompt="Review",
             schema_path=Path("/workspace/.agents/skills/review-pr/schema.json"),
         )
     )
-    assert codex_cmd[:4] == ["codex", "exec", "--skip-git-repo-check", "--ephemeral"]
-    assert "--output-schema" in codex_cmd
+    assert claude_cmd[:4] == ["claude", "-p", "--model", "sonnet"]
+    assert "--no-session-persistence" in claude_cmd
+    assert "--json-schema" in claude_cmd
+    assert get_adapter("codex").build_command(spec)[0] == "codex"
 
 
 def test_podman_staging_forbids_secrets_and_protects_paths(repo_root: Path) -> None:
