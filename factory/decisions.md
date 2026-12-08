@@ -1,46 +1,44 @@
 # Factory Decisions
 
-Append-only Protokoll aller Grundsatzentscheidungen der Software-Fabrik.
-Format: Kontext → Entscheidung → Begründung / Abweichung von Vorlagen → Konsequenz.
+Append-only log of factory architecture decisions.
+Format: Decision, Rationale (including deviations from early drafts), and Consequence.
 
----
+## FD-001: Production Long-Term Factory Without Simulation Role
+- **Decision:** Build a permanent AAA factory for Tracewerk with no fictional game-master role. One human controls all human gates while keeping role boundaries ready for a larger team. An optional exploratory QA agent tests release candidates.
+- **Why:** Early drafts included a game-master role for a workshop trial. In a real product repo, simulation artifacts only create data rot.
+- **Consequence:** Defects come from real users, CI regressions, or exploratory QA.
 
-## FD-001: Produktive Langzeit-Fabrik ohne Spielleitung
-- **Entscheidung:** Die Fabrik wird für den dauerhaften AAA-Betrieb von *Tracewerk* gebaut – ohne fiktive „Spielleitung“. Ein Mensch steuert aktuell alle Menschentore; Rollen bleiben teamfähig getrennt. Optional prüft ein explorativer QA-Agent fertige Releases.
-- **Warum anders als Ausgangspapier:** Das ursprüngliche Konzept enthielt eine Spielleitung für eine zeitlich begrenzte Workshop-Verprobung. Für ein reales Langzeitprojekt erzeugt Simulations-Overhead nur Daten-Rot.
-- **Konsequenz:** Keine verdeckten Spielleitungs-Artefakte; echte Defects kommen von Nutzern, CI-Regressionen oder dem explorativen QA-Agenten.
+## FD-002: Single GitHub Repository Plus Orphan `holdout/main` Branch
+- **Decision:** Keep all artifacts in one repo (`hgn/tracewerk`). Place locked acceptance tests on an orphan branch `holdout/main` with no shared commit history with `main`.
+- **Why:** Multi-repo setups split issues, PRs, and CI. One repo keeps governance simple.
+- **Consequence:** Agent containers never see `.git` or `GH_TOKEN`. The host orchestrator syncs verified diffs outside the container.
 
-## FD-002: Strikt ein GitHub-Repo + Orphan-Branch `holdout/main`
-- **Entscheidung:** Alle Artefakte leben in **einem** Repo (`tracewerk`). Gesperrte Abnahmetests liegen auf einem Orphan-Branch `holdout/main` ohne gemeinsame Historie mit `main`.
-- **Warum anders als Ausgangspapier:** Das Ausgangspapier sah getrennte Repos für Code, Komponententests und Holdout vor. Ein Repo vereinfacht GitHub-Issues, PRs, Actions und Pflege drastisch.
-- **Konsequenz:** Damit `holdout/main` trotzdem physisch dicht bleibt, erhalten Agenten-Container weder `.git` noch `GH_TOKEN`; der Host-Orchestrator synct Diffs außerhalb des Containers.
+## FD-003: Rootless Podman Isolation
+- **Decision:** Run every agent step and exit-gate check inside a hardened Rootless Podman container with strict per-role mounts (`:ro`, `:rw`, or omitted).
+- **Why:** Kernel mount boundaries prevent test cheating. Rootless Podman needs no root daemon and matches CI.
+- **Consequence:** Host requires `podman` (`factory doctor` checks it; `factory selftest` proves locks live).
 
-## FD-003: Rootless Podman als Isolationsschicht
-- **Entscheidung:** Jeder Agenten-Lauf und jeder Exit-Gate-Check läuft in einem gehärteten Rootless-Podman-Container mit strikter Mount-Matrix (`:ro`/`:rw`/nicht gemountet).
-- **Warum:** Echte Kernel-Grenzen statt Prompt-Verbote, kein Root-Daemon, reproduzierbar zwischen lokalem Host und CI.
-- **Konsequenz:** `podman` ist Host-Voraussetzung (`factory doctor` prüft Verfügbarkeit; `factory selftest` verifiziert Sperren live).
+## FD-004: `agy` Primary CLI Plus Minimal `AgentAdapter`
+- **Decision:** Use Antigravity CLI (`agy`) as the main runner because it natively supports both Gemini 4 and Claude 5.5 plus `--json-schema`. Keep a thin `AgentAdapter` for optional `claude` or `codex` checks.
+- **Why:** Avoids multi-CLI glue rot while keeping true cross-vendor model independence.
+- **Consequence:** `.agents/` is the single skill and rule source. Model routing lives in `factory/config/roles.toml`.
 
-## FD-004: `agy` als Haupt-Ökosystem mit schlankem `AgentAdapter`
-- **Entscheidung:** Primärer Motor ist die Antigravity CLI (`agy`), da sie nativ sowohl Gemini 4 als auch Claude 5.5 sowie `--json-schema` bietet. Ein minimales `AgentAdapter`-Protokoll erlaubt optional `codex` oder `claude` für einzelne Prüfer-Rollen.
-- **Warum:** Verhindert Multi-CLI-Wartungs-Rot bei voller Anbieter-Unabhängigkeit zwischen Umsetzer und Prüfern.
-- **Konsequenz:** `.agents/` ist die einzige Skill-/Regel-Quelle; Modell-Wechsel geschehen rein deklarativ in `factory/config/roles.toml`.
+## FD-005: GitHub Control Plane Instead of Local `feature_list.json`
+- **Decision:** Use GitHub Issues (YAML forms), Milestones, Labels, Projects v2, and PRs as the single source of truth for tickets and board state. Export immutable `feature_list.json` snapshots only to GitHub Release Artifacts.
+- **Why:** Maintaining both local JSON lists and GitHub issues causes drift and repo bloat.
+- **Consequence:** No growing log or snapshot directories inside Git.
 
-## FD-005: GitHub Control-Plane statt lokaler `feature_list.json`
-- **Entscheidung:** GitHub Issues (YAML Forms), Milestones, Labels, Projects v2 und PRs sind die führende Quelle für Tickets, Defects und Leitstand. Unveränderliche `feature_list.json`-Snapshots wandern erst beim Release in GitHub Release Artifacts.
-- **Warum anders als Ausgangspapier:** Doppelte Pflege von lokaler JSON-Liste und GitHub-Tickets erzeugt Drift und Daten-Rot; GitHub liefert Leitstand, History und Governance nativ.
-- **Konsequenz:** Keine wachsenden Run-Logs oder Snapshot-Ordner im Git-Repo.
+## FD-006: Semi-Autonomous Operation (Auto-Merge per Ticket)
+- **Decision:** Auto-merge green tickets into `main` after deterministic CI, component tests, path guard, and independent second-model review pass. Keep human gates at Baseline Freeze, Release Approval, and 3-Strikes Escalation.
+- **Why:** Manual merging of every small slice does not scale. Human attention belongs on intent, baselines, escalations, and releases.
+- **Consequence:** Branch protection and second-model review are mandatory.
 
-## FD-006: Halb-autonomer Betrieb (Auto-Merge je Ticket)
-- **Entscheidung:** Grüne Tickets (deterministische CI + Komponententests + unabhängiger KI-Reviewer + Pfadschutz) mergen automatisch in `main`. Der Mensch entscheidet an Baseline-Tor, Release-Tor und 3-Strikes-Eskalationen.
-- **Warum anders als Ausgangspapier:** Manuelles Mergen jedes Einzel-Tickets skaliert schlecht; menschliche Aufmerksamkeit gehört an die hochhebeligen Tore (Intent, Baseline, Eskalation, Release).
-- **Konsequenz:** Branch Protection und unabhängiges Review-Gate sind nicht verhandelbare Pflicht.
+## FD-007: Ticket-Level Test-First Instead of Rigid Micro-TDD
+- **Decision:** Implementers write failing ticket tests for all acceptance criteria first, then build a clean solution until unit and read-only component tests pass, backed by mutation testing.
+- **Why:** 2026 evaluations show rigid micro-TDD inside autonomous loops uses 3 to 8x more tokens and often yields fragmented local designs.
+- **Consequence:** Better architecture coherence while preserving hard test-first verification.
 
-## FD-007: Ticket-Level Test-First statt striktem Mikro-TDD
-- **Entscheidung:** Der Umsetzer schreibt zuerst fehlschlagende Tests für die Abnahmekriterien des gesamten Tickets, implementiert danach die Lösung sauber am Stück und verifiziert gegen eigene + unabhängige Komponententests + Mutationstests.
-- **Warum anders als Ausgangspapier:** Empirische Evaluationen (2026) zeigen, dass rigides Micro-TDD im Agent-Loop 3–8× mehr Token verbraucht und oft lokal-kurzsichtiges Design erzeugt.
-- **Konsequenz:** Hohe Designqualität bei gleichzeitig harter Test-Absicherung durch unabhängige Tests und Mutationstests.
-
-## FD-008: Python-CLI (`uv`) + 6-Ordner-Layout + harte Zeilenlimits
-- **Entscheidung:** Die deterministische Engine entsteht als strikt typisiertes Python-Paket (`factory/`). Das Repo beschränkt sich auf 6 Top-Level-Ordner (`specs/adr/` statt separatem `docs/`). Alle Agenten-Texte unterliegen harten CI-Zeilenlimits; Daten liegen als YAML/JSON vor.
-- **Warum:** Verhindert Prosa-Wucherung, Daten-Rot und ungetestete Bash-Skript-Haufen.
-- **Konsequenz:** `factory validate` bricht CI bei jeder Überschreitung von Zeilen-, Schema-, Link- oder Pfadregeln sofort ab.
+## FD-008: Python CLI (`uv`), 6-Folder Layout, and Plain English STE
+- **Decision:** Build the deterministic engine as a tested Python CLI (`factory/`). Limit the repo root to 6 folders (`specs/adr/` instead of a loose `docs/`). Write all repo content in plain English (~80% ASD-STE100), use hyphenated filenames only, forbid em-dashes, and enforce hard CI line caps.
+- **Why:** Prevents prose bloat, naming inconsistency, and untested shell script sprawl.
+- **Consequence:** `factory validate` fails CI on any style, filename, schema, or line-cap violation.

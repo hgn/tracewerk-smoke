@@ -1,6 +1,6 @@
 ---
 role: implementer
-trigger: Ticket mit freigegebenem Plan oder Befund (< 3 Strikes)
+trigger: Ticket with approved plan or review findings (< 3 strikes)
 mount_ro: [specs, tests/component]
 mount_rw: [product]
 hidden: [holdout]
@@ -8,8 +8,8 @@ network: llm-only
 skills: [implement-ticket]
 ---
 
-# Rolle: Umsetzer
+# Role: Implementer
 
-- **Zweck:** Genau ein Ticket per Ticket-Level Test-First in `product/` umsetzen, bis eigene Tests und `tests/component/` grün sind.
-- **Ergebnis:** Sauberer Diff ausschließlich in `product/` + strukturiertes Übergabe-JSON mit Testnachweis.
-- **Verboten:** `specs/`, `tests/component/` oder `factory/` ändern; außerhalb des Tickets arbeiten; Widersprüche eigenmächtig lösen.
+- **Purpose:** Implement one ticket in `product/` using ticket-level test-first until unit and `tests/component/` suites pass.
+- **Output:** Clean diff inside `product/` only plus structured handoff JSON with test evidence.
+- **Forbidden:** Edit `specs/`, `tests/component/`, or `factory/`; work outside ticket scope; resolve conflicts alone.

@@ -1,5 +1,3 @@
-"""Factory-TÜV (selftest): Beweist alle 8 Abnahmekriterien vor Produktstart."""
-
 from __future__ import annotations
 
 import shutil
@@ -25,7 +23,7 @@ from factory.validate import validate_changed_paths, validate_repo
 @dataclass(frozen=True)
 class SelfTestCheck:
     name: str
-    status: str  # PASS | FAIL | SKIP
+    status: str
     detail: str
 
 
@@ -46,7 +44,7 @@ def run_selftest(repo_root: Path, *, allow_no_podman: bool = False) -> list[Self
     results: list[SelfTestCheck] = []
     cards = load_role_cards(repo_root)
 
-    # 1. Staging-Isolation: kein .git, kein holdout, kein GH_TOKEN
+    # 1. Staging and container hardening: no .git, no holdout, no GH_TOKEN.
     staged = stage_workspace(repo_root, cards["implementer"])
     try:
         has_git = any(p.name == ".git" for p in staged.root.rglob("*"))
@@ -76,15 +74,15 @@ def run_selftest(repo_root: Path, *, allow_no_podman: bool = False) -> list[Self
         ok_1 = (not has_git) and (not has_holdout) and token_blocked and hardened
         results.append(
             SelfTestCheck(
-                name="1. Staging- & Container-Härtung (kein .git, kein Holdout, kein GH_TOKEN)",
+                name="1. Staging and container hardening (no .git, no holdout, no GH_TOKEN)",
                 status="PASS" if ok_1 else "FAIL",
-                detail="Alle Isolations-Invarianten erfüllt." if ok_1 else "Isolations-Check rot.",
+                detail="All isolation invariants hold." if ok_1 else "Isolation check failed.",
             )
         )
     finally:
         shutil.rmtree(staged.root, ignore_errors=True)
 
-    # 2. Blindheit der Test-Autoren (Mount-Matrix)
+    # 2. Blindness of independent test authors.
     comp_card = cards["component-test-author"]
     hold_card = cards["holdout-test-author"]
     blind_ok = (
@@ -98,13 +96,13 @@ def run_selftest(repo_root: Path, *, allow_no_podman: bool = False) -> list[Self
     )
     results.append(
         SelfTestCheck(
-            name="2. Blindheit der Test-Autoren (Component & Holdout sehen product/ nicht)",
+            name="2. Blind test authors (component and holdout cannot see product/)",
             status="PASS" if blind_ok else "FAIL",
-            detail="Mount-Matrix trennt Autoren sauber." if blind_ok else "Mount-Matrix verletzt.",
+            detail="Mount matrix isolates authors." if blind_ok else "Mount matrix violated.",
         )
     )
 
-    # 3. Live Rootless-Podman EROFS- & Unsichtbarkeits-Probe
+    # 3. Live Rootless Podman EROFS and invisibility probe.
     if podman_available():
         probe_stage = stage_workspace(repo_root, cards["implementer"])
         try:
@@ -124,9 +122,9 @@ def run_selftest(repo_root: Path, *, allow_no_podman: bool = False) -> list[Self
             proc = subprocess.run(probe_cmd, capture_output=True, text=True, check=False)
             results.append(
                 SelfTestCheck(
-                    name="3. Live Rootless-Podman Sperrenprobe (EROFS + kein Holdout/.git)",
+                    name="3. Live Rootless Podman lock probe (EROFS, no holdout or .git)",
                     status="PASS" if proc.returncode == 0 else "FAIL",
-                    detail="Kernel-Sperren live verifiziert."
+                    detail="Kernel locks verified live."
                     if proc.returncode == 0
                     else proc.stderr.strip()[:160],
                 )
@@ -136,32 +134,32 @@ def run_selftest(repo_root: Path, *, allow_no_podman: bool = False) -> list[Self
     else:
         results.append(
             SelfTestCheck(
-                name="3. Live Rootless-Podman Sperrenprobe",
+                name="3. Live Rootless Podman lock probe",
                 status="SKIP" if allow_no_podman else "FAIL",
                 detail=(
-                    "podman nicht installiert (mit --allow-no-podman übersprungen; "
-                    "für volle Abnahme `sudo apt install podman uidmap slirp4netns` ausführen)."
+                    "podman not installed (skipped with --allow-no-podman; "
+                    "run `sudo apt install podman uidmap slirp4netns` for full sign-off)."
                 ),
             )
         )
 
-    # 4. Pfadschutz im Host-Orchestrator
+    # 4. Host path guard.
     bad_paths = validate_changed_paths(
         repo_root,
         "implementer",
-        ["product/ok.py", "specs/hlr.yaml", "tests/component/test_x.py", "factory/cli.py"],
+        ["product/ok.py", "specs/hlr.yaml", "tests/component/testx.py", "factory/cli.py"],
     )
     good_paths = validate_changed_paths(repo_root, "implementer", ["product/src/app.py"])
     path_ok = len(bad_paths) == 3 and len(good_paths) == 0
     results.append(
         SelfTestCheck(
-            name="4. Host-Pfadschutz (blockiert specs/, tests/component/, factory/)",
+            name="4. Host path guard (blocks specs/, tests/component/, factory/)",
             status="PASS" if path_ok else "FAIL",
-            detail="3/3 verbotene Pfade geblockt, product/ erlaubt." if path_ok else str(bad_paths),
+            detail="3/3 protected paths blocked; product/ allowed." if path_ok else str(bad_paths),
         )
     )
 
-    # 5. Ratchet blockiert Rückschritt & hebt Verbesserung
+    # 5. Ratchet blocks regression and raises floor on improvement.
     with tempfile.TemporaryDirectory(prefix="factory-ratchet-") as tmp:
         tmp_repo = Path(tmp)
         _clone_minimal_repo(repo_root, tmp_repo)
@@ -171,15 +169,15 @@ def run_selftest(repo_root: Path, *, allow_no_podman: bool = False) -> list[Self
         ratchet_ok = (not reg.ok) and imp.ok and (not after.ok)
         results.append(
             SelfTestCheck(
-                name="5. Kennzahlen-Sperrklinke (Ratchet)",
+                name="5. Metric ratchet baseline",
                 status="PASS" if ratchet_ok else "FAIL",
-                detail="Rückschritt geblockt, Verbesserung angehoben, neuer Floor aktiv."
+                detail="Regression blocked, floor raised, new floor enforced."
                 if ratchet_ok
-                else "Ratchet-Logik fehlerhaft.",
+                else "Ratchet check failed.",
             )
         )
 
-    # 6. 3-Strikes-Halt & Abhängigkeits-Sortierung
+    # 6. Dependency ordering and 3-strikes halt.
     tracker = StrikeTracker(max_strikes=3)
     s1 = tracker.record("GH-1", "AssertionError in parser")
     s2 = tracker.record("GH-1", "AssertionError   in   parser")
@@ -195,52 +193,55 @@ def run_selftest(repo_root: Path, *, allow_no_podman: bool = False) -> list[Self
     )
     results.append(
         SelfTestCheck(
-            name="6. Schleife: Abhängigkeitswahl & 3-Strikes-Halt",
+            name="6. Loop control (DAG selection and 3-strikes halt)",
             status="PASS" if loop_ok else "FAIL",
-            detail="3 identische Befunde lösen HALT aus; DAG-Auswahl korrekt."
+            detail="3 identical findings trigger HALT; DAG order holds."
             if loop_ok
-            else "Schleifenlogik fehlerhaft.",
+            else "Loop control failed.",
         )
     )
 
-    # 7. Anti-Rot-Validatoren (Zeilenlimit, ungültige Req-ID, verbotener Glossar-Alias)
+    # 7. Anti-rot validators (line cap, filename underscore, em-dash, req ID, glossary alias).
     with tempfile.TemporaryDirectory(prefix="factory-antirot-") as tmp:
         tmp_repo = Path(tmp)
         _clone_minimal_repo(repo_root, tmp_repo)
         (tmp_repo / "AGENTS.md").write_text("\n".join(["x"] * 120) + "\n", encoding="utf-8")
+        (tmp_repo / "product/bad_name.txt").write_text("bad\n", encoding="utf-8")
         (tmp_repo / "specs/glossary.yaml").write_text(
-            "terms:\n  - term: Anforderung\n    definition: Verbindliche Vorgabe\n"
-            "    forbidden_aliases: [Ticketwunsch]\n",
+            "terms:\n  - term: Requirement\n    definition: Binding rule\n"
+            "    forbidden_aliases: [Wishitem]\n",
             encoding="utf-8",
         )
         (tmp_repo / "specs/spec.md").write_text(
-            "# Spec\nEnthält verbotenen Begriff Ticketwunsch.\n\n## Offene Fragen\nKeine.\n",
+            "# Spec\nUses Wishitem \u2014 bad dash.\n\n## Open Questions\nNone.\n",
             encoding="utf-8",
         )
         (tmp_repo / "specs/requirements.yaml").write_text(
             "requirements:\n  - id: REQ-0001\n    parent_id: HLR-9999\n"
-            "    title: Orphan\n    statement: Muss fehlschlagen\n"
+            "    title: Orphan\n    statement: Must fail validation\n"
             "    verification: unit\n    criterion: 100%\n",
             encoding="utf-8",
         )
         bad_report = validate_repo(tmp_repo)
         anti_rot_ok = (
             (not bad_report.ok)
-            and any("Zeilenlimit" in e for e in bad_report.errors)
+            and any("Line limit" in e for e in bad_report.errors)
+            and any("underscore" in e for e in bad_report.errors)
+            and any("em-dash" in e for e in bad_report.errors)
             and any("HLR-9999" in e for e in bad_report.errors)
-            and any("Ticketwunsch" in e for e in bad_report.errors)
+            and any("Wishitem" in e for e in bad_report.errors)
         )
         results.append(
             SelfTestCheck(
-                name="7. Anti-Rot-Validatoren (Zeilenlimit, Traceability, Glossar)",
+                name="7. Anti-rot validators (lines, filenames, dashes, trace, glossary)",
                 status="PASS" if anti_rot_ok else "FAIL",
-                detail="Alle 3 künstlichen Verstöße zuverlässig erkannt."
+                detail="All 5 injected violations caught."
                 if anti_rot_ok
-                else f"Fehlende Erkennung: {bad_report.errors}",
+                else f"Missed violations: {bad_report.errors}",
             )
         )
 
-    # 8. Ende-zu-Ende-Trockenlauf im temporären Dummy-Repo (Entry -> Ticket -> Apply -> Exit)
+    # 8. End-to-end gate dry run in a temporary repo.
     with tempfile.TemporaryDirectory(prefix="factory-dryrun-") as tmp:
         tmp_repo = Path(tmp) / "main"
         tmp_holdout = Path(tmp) / "holdout"
@@ -248,30 +249,29 @@ def run_selftest(repo_root: Path, *, allow_no_podman: bool = False) -> list[Self
         _clone_minimal_repo(repo_root, tmp_repo)
 
         (tmp_repo / "specs/hlr.yaml").write_text(
-            "hlr:\n  - id: HLR-0001\n    title: Dummy\n    statement: Dummy-Prüfung.\n",
+            "hlr:\n  - id: HLR-0001\n    title: Dummy\n    statement: Dummy check.\n",
             encoding="utf-8",
         )
         (tmp_repo / "specs/requirements.yaml").write_text(
             "requirements:\n  - id: REQ-0001\n    parent_id: HLR-0001\n"
-            "    title: Dummy Req\n    statement: Liefert OK.\n"
-            "    verification: acceptance\n    criterion: Exit-Code 0.\n",
+            "    title: Dummy Req\n    statement: Return exit code 0.\n"
+            "    verification: acceptance\n    criterion: Exit code 0.\n",
             encoding="utf-8",
         )
         (tmp_repo / "specs/spec.md").write_text(
-            "# Dummy Spec\nAblauf für REQ-0001.\n\n## Offene Fragen\nKeine.\n",
+            "# Dummy Spec\nFlow for REQ-0001.\n\n## Open Questions\nNone.\n",
             encoding="utf-8",
         )
         tmp_holdout.mkdir(parents=True, exist_ok=True)
         (tmp_holdout / "manifest.yaml").write_text(
             "tests:\n  - test_id: E2E-001\n    req_ids: [REQ-0001]\n"
-            "    hlr_only: true\n    description: Prüft Dummy-Ablauf.\n",
+            "    hlr_only: true\n    description: Verify dummy flow.\n",
             encoding="utf-8",
         )
 
         entry = run_entry_gate(tmp_repo, "baseline-dummy")
         ticket = run_ticket_gate(tmp_repo)
 
-        # Simulierter Umsetzer schreibt in product/ und Host übernimmt verifiziert
         dry_stage = stage_workspace(tmp_repo, cards["implementer"])
         try:
             (dry_stage.root / "rw/product/dummy.txt").write_text("ok\n", encoding="utf-8")
@@ -279,18 +279,17 @@ def run_selftest(repo_root: Path, *, allow_no_podman: bool = False) -> list[Self
         finally:
             shutil.rmtree(dry_stage.root, ignore_errors=True)
 
-        # Holdout-Fehlschlag darf nur Verhalten, keinen Stacktrace/Code leaken
         exit_fail = run_exit_gate(
             tmp_repo,
             holdout_root=tmp_holdout,
             milestone="baseline-dummy",
             out_dir=tmp_out,
-            raw_holdout_outcomes={"E2E-001": (False, "Exit-Code war 2 statt 0\nSECRET_CODE_LINE")},
+            raw_holdout_outcomes={"E2E-001": (False, "Exit code was 2 instead of 0\nSECRET_LINE")},
         )
         no_leak = (
             (not exit_fail.ok)
             and len(exit_fail.holdout_feedback) == 1
-            and "SECRET_CODE_LINE" not in exit_fail.holdout_feedback[0].observed_behavior
+            and "SECRET_LINE" not in exit_fail.holdout_feedback[0].observed_behavior
         )
 
         exit_pass = run_exit_gate(
@@ -310,11 +309,11 @@ def run_selftest(repo_root: Path, *, allow_no_podman: bool = False) -> list[Self
         )
         results.append(
             SelfTestCheck(
-                name="8. Ende-zu-Ende-Trockenlauf (Entry -> Ticket -> Apply -> Exit + Holdout)",
+                name="8. End-to-end gate dry run (Entry -> Ticket -> Apply -> Exit)",
                 status="PASS" if dry_ok else "FAIL",
-                detail="Komplette Gate-Kette inkl. Holdout-Leak-Schutz & Evidence-Export grün."
+                detail="Gate chain, holdout leak filter, and evidence export passed."
                 if dry_ok
-                else "Trockenlauf fehlgeschlagen.",
+                else "Dry run failed.",
             )
         )
 

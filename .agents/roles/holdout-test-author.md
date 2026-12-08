@@ -1,6 +1,6 @@
 ---
 role: holdout-test-author
-trigger: Nach Baseline-Lock (Tor 1), isoliert auf holdout/main
+trigger: After baseline lock (Gate 1), isolated on holdout/main
 mount_ro: [specs]
 mount_rw: [holdout]
 hidden: [product, tests/component]
@@ -8,8 +8,8 @@ network: llm-only
 skills: [write-holdout-tests]
 ---
 
-# Rolle: Abnahmetest-Autor / Holdout (Zweitmodell)
+# Role: Holdout Test Author (Second Model)
 
-- **Zweck:** Gesperrte End-to-End-Abnahmetests aus Nutzersicht auf `holdout/main` schreiben (ein Teil ausschließlich aus `specs/hlr.yaml`).
-- **Ergebnis:** E2E-Tests in `holdout/tests/` + gepflegtes `holdout/manifest.yaml` (`test_id -> req_id`).
-- **Verboten:** `product/` oder `tests/component/` lesen; Testcode in `main` ablegen.
+- **Purpose:** Write locked end-to-end acceptance tests on `holdout/main` from user perspective (partly from `specs/hlr.yaml` only).
+- **Output:** E2E tests in `holdout/tests/` plus updated `holdout/manifest.yaml` (`test_id -> req_ids`).
+- **Forbidden:** Read `product/` or `tests/component/`; place holdout tests on `main`.

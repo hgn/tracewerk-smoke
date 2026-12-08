@@ -1,5 +1,3 @@
-"""Deterministische Tore: Eingangstor (Baseline-Lock), Ticket-Tor und Ausgangstor (Exit Gate)."""
-
 from __future__ import annotations
 
 import json
@@ -15,7 +13,7 @@ from factory.ratchet import evaluate_ratchet
 from factory.validate import sha256_file, validate_repo
 
 _OPEN_QUESTIONS_RE = re.compile(
-    r"^##\s+Offene\s+Fragen\s*$(.*?)(?:^##\s+|\Z)",
+    r"^##\s+Open\s+Questions\s*$(.*?)(?:^##\s+|\Z)",
     re.MULTILINE | re.DOTALL,
 )
 
@@ -29,7 +27,6 @@ class GateResult:
 
 
 def has_open_questions(spec_md_path: Path) -> bool:
-    """Prüft, ob der Abschnitt '## Offene Fragen' in specs/spec.md noch Einträge enthält."""
     text = spec_md_path.read_text(encoding="utf-8")
     match = _OPEN_QUESTIONS_RE.search(text)
     if not match:
@@ -40,13 +37,12 @@ def has_open_questions(spec_md_path: Path) -> bool:
         for line in body.splitlines()
         if line.strip()
         and not line.strip().startswith("<!--")
-        and line.strip().lower() not in {"keine.", "keine", "none", "- keine", "- keine."}
+        and line.strip().lower() not in {"none.", "none", "- none", "- none."}
     ]
     return len(meaningful) > 0
 
 
 def run_entry_gate(repo_root: Path, baseline_name: str) -> GateResult:
-    """Tor 1 (Eingangstor): Validiert specs/ und friert SHA256-Prüfsummen als baseline.lock.json."""
     report = validate_repo(repo_root)
     if not report.ok:
         return GateResult(gate="entry", ok=False, messages=report.errors)
@@ -56,7 +52,7 @@ def run_entry_gate(repo_root: Path, baseline_name: str) -> GateResult:
         return GateResult(
             gate="entry",
             ok=False,
-            messages=["specs/spec.md enthält noch offene Fragen — Baseline darf nicht einfrieren."],
+            messages=["specs/spec.md still has open questions; cannot freeze baseline."],
         )
 
     specs_dir = repo_root / "specs"
@@ -80,18 +76,17 @@ def run_entry_gate(repo_root: Path, baseline_name: str) -> GateResult:
     return GateResult(
         gate="entry",
         ok=True,
-        messages=[f"Baseline '{baseline_name}' eingefroren ({len(file_hashes)} Dateien gehasht)."],
+        messages=[f"Baseline '{baseline_name}' frozen ({len(file_hashes)} files hashed)."],
     )
 
 
 def run_ticket_gate(repo_root: Path) -> GateResult:
-    """Tor 2 (Ticket-Tor): Baseline muss eingefroren und unverändert sein; keine offenen Fragen."""
     lock_path = repo_root / "specs/baseline.lock.json"
     if not lock_path.is_file():
         return GateResult(
             gate="ticket",
             ok=False,
-            messages=["specs/baseline.lock.json fehlt — zuerst Tor 1 (entry gate) bestehen."],
+            messages=["specs/baseline.lock.json missing; pass Gate 1 (entry gate) first."],
         )
     report = validate_repo(repo_root)
     if not report.ok:
@@ -100,30 +95,29 @@ def run_ticket_gate(repo_root: Path) -> GateResult:
         return GateResult(
             gate="ticket",
             ok=False,
-            messages=["specs/spec.md hat noch offene Fragen."],
+            messages=["specs/spec.md still has open questions."],
         )
-    return GateResult(gate="ticket", ok=True, messages=["Ticket-Tor grün: Baseline unverändert."])
+    return GateResult(gate="ticket", ok=True, messages=["Ticket gate passed: baseline intact."])
 
 
 def filter_holdout_results(
     manifest: HoldoutManifest,
     raw_outcomes: dict[str, tuple[bool, str]],
 ) -> list[HoldoutFeedback]:
-    """Filtert Holdout-Ergebnisse streng auf {test_id, req_ids, status, observed_behavior}."""
     feedback: list[HoldoutFeedback] = []
     for entry in manifest.tests:
         passed, observed = raw_outcomes.get(
             entry.test_id,
-            (False, "Test wurde im Ausgangstor nicht ausgeführt."),
+            (False, "Test did not run at Exit Gate."),
         )
-        # Niemals Dateipfade oder Stacktraces mit Testcode nach außen durchreichen
+        # Emit only the first sanitized behavior line so holdout source never leaks.
         sanitized = observed.splitlines()[0][:240] if observed else ""
         feedback.append(
             HoldoutFeedback(
                 test_id=entry.test_id,
                 req_ids=entry.req_ids,
                 status="passed" if passed else "failed",
-                observed_behavior="Bestanden." if passed else sanitized,
+                observed_behavior="Passed." if passed else sanitized,
             )
         )
     return feedback
@@ -137,7 +131,6 @@ def run_exit_gate(
     out_dir: Path,
     raw_holdout_outcomes: dict[str, tuple[bool, str]] | None = None,
 ) -> GateResult:
-    """Tor 3 (Ausgangstor): Validierung, Ratchet, Holdout-Filterung und Nachweispaket-Export."""
     messages: list[str] = []
     report = validate_repo(repo_root)
     if not report.ok:
@@ -154,7 +147,7 @@ def run_exit_gate(
             return GateResult(
                 gate="exit",
                 ok=False,
-                messages=[f"Holdout-Manifest fehlt: {manifest_path}"],
+                messages=[f"Holdout manifest missing: {manifest_path}"],
             )
         manifest = HoldoutManifest.model_validate(
             yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
@@ -186,5 +179,5 @@ def run_exit_gate(
         json.dumps(evidence, indent=2) + "\n",
         encoding="utf-8",
     )
-    messages.append(f"Ausgangstor grün; Nachweispaket unter {out_dir / 'evidence.json'} abgelegt.")
+    messages.append(f"Exit gate passed; evidence written to {out_dir / 'evidence.json'}.")
     return GateResult(gate="exit", ok=True, messages=messages, holdout_feedback=feedback)

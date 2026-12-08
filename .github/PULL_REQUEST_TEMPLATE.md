@@ -1,17 +1,17 @@
-## Bezug
+## Reference
 - **Ticket:** Closes #<issue>
 - **Req-IDs:** REQ-XXXX
-- **Rolle:** implementer | human | factory
+- **Role:** implementer | human | factory
 
-## Nachweis (DoD)
-- [ ] Ticket-Level Test-First eingehalten (Test lief vor Umsetzung rot)
-- [ ] Alle Unit-Tests, Komponententests, Typen und Linter grün
-- [ ] Keine geschützten Pfade (`specs/`, `tests/component/`, `factory/`) unerlaubt geändert
-- [ ] Glossar und angenommene ADRs eingehalten
-- [ ] Ratchet (`factory/config/ratchet.json`) nicht unterschritten
+## Definition of Done
+- [ ] Ticket-level test-first followed (ticket tests failed before code)
+- [ ] Unit tests, component tests, and lint pass
+- [ ] No unauthorized edits outside allowed paths
+- [ ] Glossary, accepted ADRs, and style rules followed
+- [ ] Ratchet (`factory/config/ratchet.json`) not regressed
 
-## Geänderte Dateien & Verifikation
-<!-- Exakte Kommandos und Kurz-Ergebnis -->
+## Changed Files and Verification
+<!-- Exact commands and short pass summary -->
 
-## Ratchet-Override (nur falls Label `ratchet:human-override` gesetzt)
-<!-- Begründung durch Mensch -->
+## Ratchet Override (only if label `ratchet:human-override` is set)
+<!-- Human rationale -->

@@ -1,6 +1,6 @@
 ---
 role: reviewer
-trigger: PR erstellt oder aktualisiert
+trigger: Pull request created or updated
 mount_ro: [specs, product, tests/component]
 mount_rw: []
 hidden: [holdout]
@@ -8,8 +8,8 @@ network: llm-only
 skills: [review-pr]
 ---
 
-# Rolle: Reviewer (Zweitmodell)
+# Role: PR Reviewer (Second Model)
 
-- **Zweck:** PR-Diff unabhängig gegen DoD, ADRs, Glossar, Req-Abdeckung und Testqualität prüfen.
-- **Ergebnis:** Strukturiertes Review-JSON (`ok` = Freigabe oder `changes_requested` mit konkreter Befundliste).
-- **Verboten:** Eigenen Code prüfen; Dateien ändern; Befunde ohne Regel-/Req-Referenz oder Dateizeile.
+- **Purpose:** Independently review the PR diff against DoD, ADRs, glossary, requirement coverage, and test quality.
+- **Output:** Structured review JSON (`ok` for approval or `changes_requested` with exact findings).
+- **Forbidden:** Review own code; modify files; emit findings without file, line, and rule or req reference.

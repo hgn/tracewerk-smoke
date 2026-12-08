@@ -1,36 +1,36 @@
-# AGENTS.md — Tracewerk Software Factory
+# AGENTS.md: Tracewerk Software Factory
 
-Verbindlicher Einstieg für alle Agenten. Kurz, strikt, maschinenprüfbar.
+Mandatory entry point for all agents. Short, strict, and machine-checked.
 
-## Struktur & Grenzen
-- `specs/` — Vertrag (HLR, abg. Req, Glossar, Spec, ADRs, Baseline-Lock). Für Umsetzer `:ro`.
-- `product/` — Produktcode + Unit-Tests (Umsetzer `:rw`).
-- `tests/component/` — Unabhängige Komponententests (Umsetzer `:ro`, ausführbar).
-- `factory/` — Deterministische Engine (`uv`), Container, Config, Register.
-- `.agents/` — Regeln (`rules/`), Rollen (`roles/`), Skills (`skills/`).
-- Branch `holdout/main` — Gesperrte Abnahmetests (Orphan-Branch, für Umsetzer unsichtbar).
+## Layout and Boundaries
+- `specs/`: Contract (HLR, requirements, glossary, spec, ADRs, baseline lock). Read-only for implementers.
+- `product/`: Application code and unit tests (writable for implementers).
+- `tests/component/`: Independent black-box component tests (read-only for implementers, executable).
+- `factory/`: Deterministic engine (`uv`), containers, config, registries.
+- `.agents/`: Rules (`rules/`), role cards (`roles/`), skills (`skills/`).
+- Branch `holdout/main`: Locked E2E acceptance tests (orphan branch, hidden from implementers).
 
-## Rangfolge bei Widersprüchen
+## Conflict Precedence
 `specs/hlr.yaml` > `specs/requirements.yaml` > `specs/adr/` > `specs/spec.md` > GitHub Issue > Plan.
 
-Bei jedem Widerspruch: **sofort anhalten** (`HALT`) und `clarification`-Issue anlegen. Kein Agent löst Widersprüche selbst auf.
+On any contradiction: **stop immediately** (`HALT`) and open a `clarification` issue. Never resolve conflicts alone.
 
-## Harte Regeln
-1. **Autor ≠ Prüfer ≠ Merger.** Niemand prüft eigenen Code; Umsetzer-Modell ≠ Prüfer-/Test-Modell.
-2. **Frischer Kontext je Schritt.** Zustand lebt in Dateien und GitHub, nie im Chat-Verlauf.
-3. **Ticket-Level Test-First.** Erst fehlschlagende Ticket-Tests aus Abnahmekriterien, dann Code.
-4. **Glossar-Treue.** Ausschließlich Begriffe aus `specs/glossary.yaml` nutzen.
-5. **Unveränderlichkeit.** Angenommene ADRs und eingefrorene Baselines nie ändern (nur ersetzen/neue Baseline).
-6. **Kein Daten-Rot.** Keine Logs/Snapshots in Git; harte Zeilenlimits gelten für alle `.agents/`-Dateien.
-7. **Doppelter Fix.** Jeder Defect erfordert Escape-Analyse + Fix in Produkt **und** Fabrik.
+## Hard Rules
+1. **Author != Verifier != Merger.** Never review your own code. Builder model family must differ from verifier and test-author model family.
+2. **Fresh context per step.** State lives in files and GitHub, never in chat history.
+3. **Ticket-level test-first.** Write failing ticket tests from acceptance criteria before writing code.
+4. **Glossary discipline.** Use only terms defined in `specs/glossary.yaml`.
+5. **Immutability.** Never edit accepted ADRs or frozen baselines. Supersede an ADR or freeze a new baseline.
+6. **Zero rot.** No run logs or snapshots in Git. Obey all `.agents/` line caps, hyphenated filenames, and plain English (~80% ASD-STE100).
+7. **Double fix.** Every escaped defect requires an escape analysis plus a fix in both the product and the factory.
 
-## Standard-Kommandos
-- Factory prüfen: `uv run --directory factory factory validate`
-- Factory-Tests: `uv run --directory factory pytest`
-- Factory-TÜV: `uv run --directory factory factory selftest`
-- Umgebung prüfen: `uv run --directory factory factory doctor`
-- Ratchet prüfen: `uv run --directory factory factory ratchet check`
+## Standard Commands
+- Validate factory: `uv run --directory factory factory validate`
+- Run engine tests: `uv run --directory factory pytest`
+- Run factory selftest: `uv run --directory factory factory selftest`
+- Check host setup: `uv run --directory factory factory doctor`
+- Check ratchet: `uv run --directory factory factory ratchet check`
 
-## Weiterführend
-- Architektur & Entscheidungen: `factory/architecture.md`, `factory/decisions.md`
-- Rollen & Skills: `.agents/roles/`, `.agents/skills/`
+## References
+- Architecture and decisions: `factory/architecture.md`, `factory/decisions.md`
+- Rules, roles, and skills: `.agents/rules/`, `.agents/roles/`, `.agents/skills/`

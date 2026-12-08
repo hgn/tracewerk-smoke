@@ -5,18 +5,18 @@ description: >-
   requirement coverage, ADRs, glossary, and test quality using a second model.
 ---
 
-# Skill: Unabhängiges PR-Review (Zweitmodell)
+# Skill: Independent PR Review (Second Model)
 
-## Feste DoD-Prüfliste (jeden Punkt prüfen)
-1. **Scope:** Änderungen bleiben strikt innerhalb des Tickets (`allowed_paths` in `product/`).
-2. **Test-First & Testqualität:** Tests decken alle Abnahmekriterien und Fehlerpfade ab, keine trivialen Tautologien, explizite `REQ-*`-Bezüge vorhanden.
-3. **Anforderungen & Spec:** Alle referenzierten `REQ-*` sind vollständig und exakt erfüllt.
-4. **ADRs:** Keine angenommene ADR in `specs/adr/` verletzt.
-5. **Glossar:** Bezeichner, Fehlermeldungen und Kommentare halten `specs/glossary.yaml` ein.
-6. **Code-Qualität:** Klare Grenzen, kein unnötiger Ballast, kein toter Code, keine unsicheren Shortcuts.
-7. **Prüfungen:** Unit-Tests, Komponententests, Typen und Lint sind nachweislich grün.
+## Definition of Done Checklist (check all 7)
+1. **Scope:** Changes stay strictly within ticket `allowed_paths` inside `product/`.
+2. **Test quality:** Tests cover all acceptance criteria and error paths, avoid tautologies, and include explicit `REQ-*` tags.
+3. **Requirements:** Every linked `REQ-*` is fully and accurately satisfied.
+4. **ADRs:** No accepted ADR in `specs/adr/` is violated.
+5. **Glossary and style:** Identifiers, messages, and docs follow `specs/glossary.yaml` and `.agents/rules/03-style-and-conventions.md`.
+6. **Code quality:** Clear boundaries, minimal comments (why only), no dead code, no shortcuts.
+7. **Checks:** Unit tests, component tests, and lint pass.
 
-## Ausgabe (`AgentRunResult`)
-- `status: "ok"` nur wenn alle 7 Punkte bestanden sind.
-- Sonst `status: "changes_requested"` mit exakten Befunden (`file`, `line`, `rule_or_req`, `expected`, `actual`).
-- **Keine Dateien ändern.**
+## Output (`AgentRunResult`)
+- Return `status: "ok"` only when all 7 items pass.
+- Otherwise return `status: "changes_requested"` with exact findings (`file`, `line`, `rule_or_req`, `expected`, `actual`).
+- Do not modify any file.

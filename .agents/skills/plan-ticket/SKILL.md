@@ -5,17 +5,17 @@ description: >-
   ticket in a fresh context before any production code is written.
 ---
 
-# Skill: Ticket planen (frischer Kontext)
+# Skill: Plan One Ticket (Fresh Context)
 
-## Ablauf
-1. Lies das Ticket (Issue-Body), die referenzierten `REQ-*` in `specs/requirements.yaml`, relevante `specs/adr/*.md`, `specs/glossary.yaml` und die betroffenen Stellen in `product/`.
-2. Prüfe auf Widersprüche entlang der Rangfolge. Bei jedem Widerspruch sofort `status: "halt"` + `clarification`.
-3. Entwirf einen knappen Plan:
-   - **Ticket-Tests zuerst:** Exakte Testdateien & Testfälle (mit `REQ-*`-Bezug), die vor der Umsetzung rot laufen müssen.
-   - **Änderungen in `product/`:** Exakte Dateipfade, Schnittstellen, Invarianten.
-   - **Verifikation:** Exakte Test-, Typ-, Lint- und Komponententest-Kommandos.
-   - **Grenzen:** Nichts außerhalb des Ticket-Scopes planen.
+## Procedure
+1. Read the ticket issue, its linked `REQ-*` entries in `specs/requirements.yaml`, relevant `specs/adr/*.md`, `specs/glossary.yaml`, and target files in `product/`.
+2. Check for contradictions along the precedence chain. On any conflict, return `status: "halt"` with `kind: "clarification"`.
+3. Write a concise plan containing:
+   - **Ticket tests first:** Exact test files and cases (tagged with `REQ-*`) that must fail before coding starts.
+   - **Product changes:** Exact file paths in `product/`, interfaces, and invariants.
+   - **Verification:** Exact unit, lint, and component test commands.
+   - **Scope limit:** Nothing outside the ticket boundaries.
 
-## Harte Grenzen
-- Keine Dateien in `product/` ändern.
-- Keine Spekulation über gesperrte Holdout-Tests.
+## Hard Limits
+- Do not edit any file in `product/`.
+- Do not guess or speculate about locked holdout tests.

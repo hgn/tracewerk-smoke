@@ -5,21 +5,21 @@ description: >-
   release, classify error classes, and propose both product and factory fixes.
 ---
 
-# Skill: Escape-Analyse & Fehlerklassen
+# Skill: Escape Analysis and Error Classes
 
-## Leitregel
-Jeder durchgerutschte Fehler wird **zweimal behoben**: im Produkt **und** in der Fabrik.
+## Core Rule
+Fix every escaped defect **twice**: in the product and in the factory.
 
-## Ablauf
-1. Analysiere den bestätigten Defect und ordne exakt eine Primärursache zu:
-   - `requirement` (Anforderung fehlte, war mehrdeutig oder widersprüchlich)
-   - `test` (Testlücke in Unit-, Komponenten- oder Holdout-Tests)
-   - `harness` (Validator, Ratchet, Linter, Pfadschutz oder Skill-Vertrag hat versagt)
-   - `implementation` (Umsetzer + Reviewer haben Fehler durchgelassen)
-2. Prüfe `factory/registry/error-classes.yaml`:
-   - Passt eine bestehende Fehlerklasse (`EC-NNNN`) → Instanz zählen & Schärfung prüfen.
-   - Neue Klasse → minimalen neuen Eintrag `EC-NNNN` anlegen.
-3. Definiere **beide** Maßnahmen:
-   - **Produkt-Fix:** Ticket (Bugfix + Regressionstest mit `REQ-ID`) oder Anforderungsänderung.
-   - **Fabrik-Fix:** Konkreter neuer Testtyp, deterministischer Validator in `factory/` oder Regel-Korrektur (inkl. `rule-hygiene`).
-4. Protokolliere die Lehre knapp in `factory/registry/experiments.yaml`.
+## Procedure
+1. Inspect the confirmed defect and assign one primary escape cause:
+   - `requirement`: missing, ambiguous, or conflicting requirement
+   - `test`: gap in unit, component, or holdout tests
+   - `harness`: validator, ratchet, linter, path guard, or skill contract failed to catch it
+   - `implementation`: both implementer and reviewer missed it
+2. Update `factory/registry/error-classes.yaml`:
+   - Match an existing class (`EC-NNNN`): increment `occurrences` and check if the guard needs tightening.
+   - New class: add one minimal `EC-NNNN` entry.
+3. Define both actions:
+   - **Product fix:** bugfix ticket with regression test (`REQ-ID`) or requirement change.
+   - **Factory fix:** new test pattern, deterministic validator in `factory/`, or pruned rule (run `rule-hygiene`).
+4. Record the lesson briefly in `factory/registry/experiments.yaml`.

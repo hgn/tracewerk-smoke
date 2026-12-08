@@ -1,11 +1,11 @@
-# Factory Ideas (Backlog / Parkplatz)
+# Factory Ideas (Parking Lot)
 
-Bewusster Parkplatz für spätere Ausbaustufen. Nichts hiervon gehört in den MVP der Fabrik – verhindert Feature-Creep und Daten-Rot im Kern.
+Deferred enhancements. Keep out of the factory core until Baseline 1 succeeds to avoid scope creep and rot.
 
-## Ausbaustufen (nach erfolgreicher Baseline 1)
-- **Dogfooding im Ausgangstor:** Sobald *Tracewerk* selbst stabil läuft, wird `tracewerk check` Teil von `ci.yml` und `exit-gate` – die Fabrik weist ihre eigene Traceability mit dem eigenen Werkzeug nach.
-- **Parallele Worker-Schleife (Worktree-Pool):** Mehrere unabhängige Tickets parallel in getrennten Worktrees + Podman-Containern ausführen (inspiriert von Gas Town), sobald Ticket-Abhängigkeitsgraph und Merge-Queue stabil sind.
-- **Digital-Twin-Adapter:** Verhaltensklone für externe Zielsysteme (z. B. Jira-, Jama-, GitLab- oder ReqIF-Schnittstellen), damit End-to-End-Holdout-Tests vollständig offline und deterministisch laufen.
-- **LLM-gestützte Mutationstests:** Gezielte semantische Mutanten zusätzlich zu klassischer AST-Mutation, um blinde Flecken der Testsuite aufzudecken.
-- **GHCR-Image-Caching:** Vorgebaute `Containerfile.agent`- und `Containerfile.verify`-Images über GitHub Container Registry automatisch versionieren und cachen.
-- **Kosten-/Durchsatz-Dashboard:** Automatisierte Auswertung der GitHub-Actions-Artefakte (Token/Ticket, First-Pass-Yield, Eskalationsrate) ohne Logs ins Git-Repo zu committen.
+## Post-Baseline-1 Candidates
+- **Self-hosting in Exit Gate:** Once Tracewerk is stable, run `tracewerk check` inside `ci.yml` and `exit-gate` so the factory verifies its own traceability with its own tool.
+- **Parallel worker pool (Git worktrees):** Run independent slice tickets in parallel Podman containers once the ticket DAG and merge queue are battle-tested.
+- **Digital twin adapters:** Offline behavioral clones for external tools (Jira, Jama, GitLab, ReqIF) to run deterministic E2E holdout tests without network access.
+- **LLM-assisted mutation testing:** Add semantic mutants alongside AST mutation to catch weak assertions.
+- **GHCR container caching:** Publish versioned `Containerfile.agent` and `Containerfile.verify` images to GitHub Container Registry.
+- **Cost and throughput report:** Aggregate GitHub Actions artifacts (tokens per ticket, first-pass yield, halt rate) without committing logs to Git.

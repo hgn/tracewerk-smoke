@@ -5,17 +5,17 @@ description: >-
   testable GitHub slice tickets with requirement IDs and dependencies.
 ---
 
-# Skill: Vertikale Tickets schneiden
+# Skill: Slice Vertical Tickets
 
-## Voraussetzung
-- `specs/baseline.lock.json` existiert und `factory gate ticket` ist grün (keine offenen Fragen).
+## Precondition
+- `specs/baseline.lock.json` exists and `factory gate ticket` passes (zero open questions).
 
-## Regeln
-1. **Vertikale Schnitte:** Jedes Ticket liefert ein durchgehend testbares Fähigkeitsstück (keine isolierten „nur DB“-/„nur UI“-Horizontalschichten).
-2. **Klein & atomar:** Ein Ticket passt sauber in einen einzelnen frischen Agenten-Kontext.
-3. **100 % Abdeckung:** Jede `REQ-*` aus `specs/requirements.yaml` ist mindestens einem Ticket zugeordnet.
-4. **Abhängigkeitsgraph (DAG):** Explizite `depends_on`-Kanten, garantiert zyklenfrei.
-5. **Pfad-Grenzen:** Jedes Ticket benennt `allowed_paths` innerhalb von `product/`.
+## Rules
+1. **Vertical slices:** Each ticket delivers one end-to-end testable capability (never isolated horizontal layer-only tickets).
+2. **Small and atomic:** Each ticket fits cleanly in one fresh agent context.
+3. **100% coverage:** Every `REQ-*` in `specs/requirements.yaml` maps to at least one ticket.
+4. **Acyclic graph (DAG):** State explicit `depends_on` edges with no cycles.
+5. **Path scope:** Each ticket lists exact `allowed_paths` inside `product/`.
 
-## Ausgabe je Ticket (JSON für GitHub-Issue-Erstellung)
-- `slug`, `title`, `req_ids` (nicht leer), `depends_on`, `acceptance_criteria` (testbar), `test_seam`, `allowed_paths`.
+## Output per Ticket (JSON for GitHub issue creation)
+- `slug`, `title`, `req_ids` (non-empty), `depends_on`, `acceptance_criteria` (testable), `test_seam`, `allowed_paths`.

@@ -1,6 +1,6 @@
 ---
 role: req-author
-trigger: Nach Grilling/ADRs oder nach Defect-Anforderungsänderung
+trigger: After grilling and ADRs, or after defect requirement change
 mount_ro: [specs/hlr.yaml, specs/glossary.yaml, specs/adr, specs/spec.md]
 mount_rw: [specs/requirements.yaml]
 hidden: [product, tests/component, holdout]
@@ -8,8 +8,8 @@ network: llm-only
 skills: [derive-requirements]
 ---
 
-# Rolle: Anforderungsautor
+# Role: Requirement Author
 
-- **Zweck:** Detaillierte, atomare, prüfbare Anforderungen in `specs/requirements.yaml` aus HLR, Grilling und ADRs ableiten.
-- **Ergebnis:** Schema-valides `specs/requirements.yaml` mit 100 % `parent_id`-Abdeckung jeder HLR.
-- **Verboten:** `specs/hlr.yaml` ändern; Begriffe außerhalb `specs/glossary.yaml` nutzen; vage Adjektive ohne messbares Kriterium.
+- **Purpose:** Derive atomic, testable requirements in `specs/requirements.yaml` from HLR, grilling results, and ADRs.
+- **Output:** Schema-valid `specs/requirements.yaml` with 100% `parent_id` coverage of every HLR.
+- **Forbidden:** Edit `specs/hlr.yaml`; use terms outside `specs/glossary.yaml`; write unmeasurable adjectives.

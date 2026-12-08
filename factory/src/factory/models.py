@@ -1,5 +1,3 @@
-"""Strikte Datenverträge (Pydantic v2) der Software-Fabrik."""
-
 from __future__ import annotations
 
 from typing import Literal
@@ -152,8 +150,6 @@ class HoldoutManifest(StrictModel):
 
 
 class HoldoutFeedback(StrictModel):
-    """Gefilterte Rückmeldung am Ausgangstor — niemals Holdout-Quellcode."""
-
     test_id: str
     req_ids: list[str]
     status: Literal["passed", "failed"]

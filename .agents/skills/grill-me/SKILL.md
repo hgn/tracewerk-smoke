@@ -5,25 +5,25 @@ description: >-
   writing specs, ADRs, or requirements. Use at the start of a new baseline.
 ---
 
-# Skill: Grilling vor der Spezifikation
+# Skill: Grilling Before Specification
 
-## Pflichtthemen (alle abarbeiten)
-1. Zweck, Zielgruppe, harte Nicht-Ziele
-2. Fachbegriffe und eindeutige Bedeutung (→ `specs/glossary.yaml`)
-3. Datenmodelle, Formate, externe Schnittstellen
-4. Fehler-, Grenz- und Randfälle
-5. Qualitätsziele (Leistung, Determinismus, Plattformen, Sicherheit) mit messbaren Zahlen
-6. Architektur- und Technologieentscheidungen (→ `specs/adr/`)
-7. Teststrategie: welche Ebene prüft was, wo liegen Testnähte
-8. Auslieferung, Installation, Betrieb
-9. Offene Risiken
+## Mandatory Topics (cover all 9)
+1. Purpose, users, and explicit non-goals
+2. Domain terms and exact definitions (for `specs/glossary.yaml`)
+3. Data models, file formats, and external interfaces
+4. Error handling, boundaries, and edge cases
+5. Quality targets (performance, determinism, platforms, security) with measurable numbers
+6. Architecture and technology choices (for `specs/adr/`)
+7. Test strategy: what each level tests and where test seams sit
+8. Delivery, installation, and operations
+9. Open risks
 
-## Ablauf
-1. Lies `specs/hlr.yaml` und bestehende Dateien in `specs/`.
-2. Stelle **eine** präzise Frage pro Zweig — immer mit einer begründeten eigenen Empfehlung.
-3. Kläre Unklarheiten und Widersprüche, bis jeder Zweig entschieden ist.
-4. **Kontext nicht leeren:** Überführe Entscheidungen direkt im Anschluss in `specs/glossary.yaml`, `specs/adr/` und `specs/spec.md`.
+## Procedure
+1. Read `specs/hlr.yaml` and existing files in `specs/`.
+2. Ask **one** focused question per unresolved branch, always with your own concrete recommendation.
+3. Keep asking until every branch is settled.
+4. **Do not clear context:** Turn the settled answers directly into `specs/glossary.yaml`, `specs/adr/`, and `specs/spec.md`.
 
-## Abbruch- & Fertigkriterium
-- Fertig, wenn alle 9 Pflichtthemen ohne offene Fragen entschieden sind.
-- Jede Struktur-/Technik-Entscheidung wird als ADR (`write-adr`) dokumentiert.
+## Exit Criteria
+- All 9 topics are settled with zero open questions.
+- Every structural or technology decision is captured as an ADR (`write-adr`).

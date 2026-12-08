@@ -5,17 +5,17 @@ description: >-
   reading source code, reporting reproducible defects and usability gaps.
 ---
 
-# Skill: Explorative Release-Prüfung
+# Skill: Exploratory Release QA
 
-## Eingang
-- Gebautes Release-Artefakt + `specs/hlr.yaml` + `specs/spec.md` (`:ro`).
-- Kein Zugriff auf `product/`, `tests/component/` oder `holdout/`.
+## Input
+- Built release artifact plus `specs/hlr.yaml` and `specs/spec.md` (`:ro`).
+- Zero access to `product/`, `tests/component/`, or `holdout/`.
 
-## Fokus
-- Realistische End-to-End-Nutzerszenarien aus `specs/hlr.yaml`.
-- Böse Eingaben: leere Dateien, Sonderzeichen/UTF-8, tiefe/ungültige Pfade, doppelte IDs, große Datenmengen, kaputte Formatierungen.
-- Fehlermeldungen: Sind Ursache und Behebung für einen Nutzer sofort verständlich?
+## Focus
+- Realistic end-to-end user workflows from `specs/hlr.yaml`.
+- Hostile inputs: empty files, non-ASCII UTF-8, deep or invalid paths, duplicate IDs, large inputs, malformed syntax.
+- Error messages: can a user understand the cause and fix immediately?
 
-## Ausgabe
-- Liste reproduzierbarer Meldungen (`type: defect` oder `type: enhancement`) mit exakten Befehlen, Eingabedaten, Ist-Ausgabe und Soll-Erwartung.
-- Keine Spekulation über Code-Ursachen; keine Dateiänderungen.
+## Output
+- Reproducible `defect` or enhancement items with exact commands, inputs, actual output, and expected output.
+- Do not speculate on source-code causes. Do not edit files.

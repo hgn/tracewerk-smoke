@@ -5,16 +5,16 @@ description: >-
   anti-rot) and emit prioritized decision issues without modifying code.
 ---
 
-# Skill: Periodische Fachrollen-Durchsicht
+# Skill: Periodic Role Audit
 
-## 5 Prüf-Perspektiven (kurz & konkret)
-1. **Nutzer:** Ergonomie, Verständlichkeit von Fehlermeldungen, echte Lücken gegen `specs/hlr.yaml`.
-2. **Architektur:** Drift gegen `specs/adr/`, wachsende Kopplung, verletzte Modulgrenzen.
-3. **Test:** Schwache Assertions, fehlende Randfälle, Mutations-Lücken, blinde Flecken.
-4. **Betrieb:** Build-/Laufzeiten, Container-Sicherheit, Abhängigkeiten, Reproduzierbarkeit.
-5. **Anti-Rot:** Unnötige Dateien, überlange Regeln/Skills, veraltete Registry-Einträge, tote Referenzen.
+## 5 Perspectives (brief and concrete)
+1. **User:** usability, clear error messages, real gaps against `specs/hlr.yaml`.
+2. **Architecture:** drift from `specs/adr/`, growing coupling, broken module boundaries.
+3. **Test:** weak assertions, missing edge cases, mutation gaps, blind spots.
+4. **Ops:** build and runtime speed, container hardening, dependencies, reproducibility.
+5. **Anti-rot:** stale files, overgrown rules or skills, dead references, naming violations.
 
-## Ausgabe
-- Max. 5 priorisierte `audit-finding`-Einträge (nur echte Substanz, kein Kleinkram).
-- Jeder Befund enthält: `perspective`, `severity`, `evidence` (Datei/Metrik), `proposed_decision`.
-- **Keine Dateien ändern.**
+## Output
+- At most 5 prioritized `audit-finding` items with concrete substance (no trivia).
+- Each finding includes `perspective`, `severity`, `evidence` (file or metric), and `proposed_decision`.
+- Do not modify any file.

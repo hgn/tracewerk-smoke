@@ -1,12 +1,12 @@
 ---
-description: Verbindliche Rangfolge bei Widersprüchen und sofortiges Halt-Gebot.
+description: Precedence order on contradictions and mandatory halt rule.
 ---
 
-# Regel: Rangfolge & Halt
+# Precedence and Halt Rule
 
-1. **Rangfolge (höchste zuerst):**
+1. **Precedence (highest first):**
    `specs/hlr.yaml` > `specs/requirements.yaml` > `specs/adr/` > `specs/spec.md` > GitHub Issue > Plan.
-2. **Kein eigenmächtiges Auflösen:** Bei jedem Widerspruch zwischen zwei Ebenen sofort anhalten.
-3. **Aktion bei Widerspruch:** Ergebnis mit `status: "halt"` und `kind: "clarification"` ausgeben (betroffene Dateien, Zeilen/IDs, konkreter Vorschlag).
-4. **Eskalation:** Scheitert eine Aufgabe 3× am selben Befund, bricht die Schleife mit `gate:halt` ab.
-5. **Unveränderlichkeit:** Angenommene ADRs (`status: accepted`) und gesperrte Baselines (`specs/baseline.lock.json`) niemals bearbeiten.
+2. **Do not resolve conflicts:** Stop immediately if any two levels contradict each other.
+3. **Action on conflict:** Emit `status: "halt"` and `kind: "clarification"` with exact file paths, IDs, and one concrete recommendation.
+4. **Escalation:** Stop the loop with `gate:halt` after 3 identical findings on the same ticket.
+5. **Immutability:** Never edit accepted ADRs (`status: accepted`) or a frozen baseline (`specs/baseline.lock.json`).

@@ -1,5 +1,3 @@
-"""Laden und Parsen der Fabrik-Konfiguration und Rollenkarten."""
-
 from __future__ import annotations
 
 import json
@@ -19,21 +17,19 @@ from factory.models import (
 
 
 def find_repo_root(start: Path | None = None) -> Path:
-    """Findet das Repository-Root anhand von AGENTS.md und factory/."""
     current = (start or Path.cwd()).resolve()
     for candidate in (current, *current.parents):
         if (candidate / "AGENTS.md").is_file() and (candidate / "factory").is_dir():
             return candidate
-    msg = f"Kein Tracewerk-Repo-Root ab {current} gefunden."
+    msg = f"No Tracewerk repo root found above {current}."
     raise FileNotFoundError(msg)
 
 
 def parse_yaml_frontmatter(path: Path) -> tuple[dict[str, Any], str]:
-    """Extrahiert YAML-Frontmatter und Body aus einer Markdown-Datei."""
     text = path.read_text(encoding="utf-8")
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
-        msg = f"{path}: Fehlendes YAML-Frontmatter ('---')."
+        msg = f"{path}: missing YAML frontmatter ('---')."
         raise ValueError(msg)
     for idx in range(1, len(lines)):
         if lines[idx].strip() == "---":
@@ -41,10 +37,10 @@ def parse_yaml_frontmatter(path: Path) -> tuple[dict[str, Any], str]:
             body = "\n".join(lines[idx + 1 :])
             data = yaml.safe_load(raw_yaml) or {}
             if not isinstance(data, dict):
-                msg = f"{path}: Frontmatter muss ein YAML-Mapping sein."
+                msg = f"{path}: frontmatter must be a YAML mapping."
                 raise ValueError(msg)
             return data, body
-    msg = f"{path}: Nicht geschlossenes YAML-Frontmatter."
+    msg = f"{path}: unclosed YAML frontmatter."
     raise ValueError(msg)
 
 
@@ -82,7 +78,7 @@ def load_role_cards(repo_root: Path) -> dict[str, RoleCard]:
         frontmatter, _ = parse_yaml_frontmatter(md)
         card = RoleCard.model_validate(frontmatter)
         if card.role != md.stem:
-            msg = f"{md}: role '{card.role}' passt nicht zum Dateinamen '{md.stem}'."
+            msg = f"{md}: role '{card.role}' does not match filename '{md.stem}'."
             raise ValueError(msg)
         cards[card.role] = card
     return cards

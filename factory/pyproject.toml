@@ -1,7 +1,7 @@
 [project]
 name = "tracewerk-factory"
 version = "0.1.0"
-description = "Deterministische Engine, Validatoren und Isolations-Runner der Tracewerk Software-Fabrik"
+description = "Deterministic engine, validators, and isolation runner for the Tracewerk factory"
 requires-python = ">=3.12"
 dependencies = [
   "pydantic>=2.10.0",
@@ -41,3 +41,4 @@ warn_unreachable = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+python_files = ["test*.py"]

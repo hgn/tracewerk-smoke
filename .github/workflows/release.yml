@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       milestone:
-        description: "Baseline Milestone (z. B. baseline-1)"
+        description: "Baseline milestone (e.g. baseline-1)"
         required: true
         type: string
       release_tag:
-        description: "Release Tag (z. B. v0.1.0)"
+        description: "Release tag (e.g. v0.1.0)"
         required: true
         type: string
 
@@ -73,4 +73,4 @@ jobs:
           gh release create "${{ inputs.release_tag }}" evidence/* \
             --repo "${{ github.repository }}" \
             --title "Release ${{ inputs.release_tag }} (${{ inputs.milestone }})" \
-            --notes "Freigegeben nach grünem Exit Gate (inkl. Holdout & Ratchet)."
+            --notes "Approved after green Exit Gate (holdout and ratchet verified)."

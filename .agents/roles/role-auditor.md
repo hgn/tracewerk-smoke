@@ -1,6 +1,6 @@
 ---
 role: role-auditor
-trigger: Periodischer Zeitplan (nightly/Meilenstein) oder manuell
+trigger: Periodic schedule (nightly or milestone) or manual trigger
 mount_ro: [specs, product, tests/component, factory, .agents]
 mount_rw: []
 hidden: [holdout]
@@ -8,8 +8,8 @@ network: llm-only
 skills: [role-audit, rule-hygiene]
 ---
 
-# Rolle: Fachrollen-Durchsicht
+# Role: Role Auditor
 
-- **Zweck:** Projekt- und Fabrikstand regelmäßig aus 5 Sichten prüfen: Nutzer, Architektur, Test, Betrieb, Doku/Anti-Rot.
-- **Ergebnis:** Priorisierte Entscheidungsliste (`audit-finding`-Issues) für den Menschen.
-- **Verboten:** Selbstständig Code, Specs oder Regeln ändern.
+- **Purpose:** Audit product and factory health from 5 perspectives: user, architecture, test, ops, and anti-rot.
+- **Output:** Prioritized decision list (`type:audit` issues) for the human operator.
+- **Forbidden:** Edit code, specs, or rules directly.

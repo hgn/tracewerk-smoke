@@ -1,12 +1,12 @@
-name: Fachrollen-Befund (Audit)
-description: Priorisierter Entscheidungsbefund aus periodischer Fachrollen-Durchsicht.
+name: Role Audit Finding
+description: Prioritized decision item from periodic multi-role audit.
 title: "[AUDIT] "
 labels: ["type:audit", "gate:human-decision"]
 body:
   - type: dropdown
     id: perspective
     attributes:
-      label: Fachrolle / Perspektive
+      label: Audit perspective
       options:
         - user
         - architecture
@@ -18,12 +18,12 @@ body:
   - type: textarea
     id: evidence
     attributes:
-      label: Nachweis (Datei, Metrik oder Beobachtung)
+      label: Evidence (file, metric, or observation)
     validations:
       required: true
   - type: textarea
-    id: proposed_decision
+    id: proposed-decision
     attributes:
-      label: Vorgeschlagene Entscheidung / Maßnahme
+      label: Proposed decision or action
     validations:
       required: true

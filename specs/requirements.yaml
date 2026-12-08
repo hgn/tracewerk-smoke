@@ -1,2 +1,2 @@
-# Abgeleitete Anforderungen (REQ-NNNN) — jede verweist auf parent_id in specs/hlr.yaml.
+# Derived requirements (REQ-NNNN). Each item must reference a parent_id in specs/hlr.yaml.
 requirements: []

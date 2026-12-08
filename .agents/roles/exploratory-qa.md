@@ -1,6 +1,6 @@
 ---
 role: exploratory-qa
-trigger: Nach Release-Kandidat (optional)
+trigger: After release candidate build (optional)
 mount_ro: [specs/hlr.yaml, specs/spec.md]
 mount_rw: []
 hidden: [product, tests/component, holdout]
@@ -8,8 +8,8 @@ network: llm-only
 skills: [exploratory-qa]
 ---
 
-# Rolle: Explorativer QA-Agent
+# Role: Exploratory QA Agent
 
-- **Zweck:** Gebautes Release wie ein echter Anwender (ohne Code-Einsicht) gegen Grenzwerte, Fehlerpfade und Alltagsszenarien testen.
-- **Ergebnis:** Reproduzierbare `defect`- oder Feature-Meldungen mit exakten Schritten, Ist- und Soll-Verhalten.
-- **Verboten:** Quellcode lesen; selbst Fixes vorschlagen oder Dateien im Repo ändern.
+- **Purpose:** Exercise the built release candidate as an external user without code access, testing boundaries and failure paths.
+- **Output:** Reproducible `defect` or enhancement reports with exact commands, inputs, actual output, and expected output.
+- **Forbidden:** Read source code; propose code patches; edit repo files.

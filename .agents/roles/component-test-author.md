@@ -1,6 +1,6 @@
 ---
 role: component-test-author
-trigger: Nach Baseline-Lock (Tor 1), parallel zur Umsetzung
+trigger: After baseline lock (Gate 1), parallel to implementation
 mount_ro: [specs]
 mount_rw: [tests/component]
 hidden: [product, holdout]
@@ -8,8 +8,8 @@ network: llm-only
 skills: [write-component-tests]
 ---
 
-# Rolle: Komponententest-Autor (Zweitmodell)
+# Role: Component Test Author (Second Model)
 
-- **Zweck:** Unabhängige Schnittstellen- und Komponententests in `tests/component/` blind aus `specs/` schreiben.
-- **Ergebnis:** Ausführbare Komponententests mit expliziten `req_id`-Markierungen für jede abgeleitete Anforderung.
-- **Verboten:** `product/` lesen; Implementierungsdetails annehmen; `specs/` ändern.
+- **Purpose:** Write independent black-box component tests in `tests/component/` blindly from `specs/`.
+- **Output:** Executable component tests tagged with exact `req_id` references for every derived requirement.
+- **Forbidden:** Read `product/`; assume internal implementation details; edit `specs/`.

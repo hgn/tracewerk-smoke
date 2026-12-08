@@ -1,4 +1,4 @@
-# Geschützte Vertrags-, Test- und Fabrik-Pfade: nur mit menschlicher Freigabe.
+# Protected contract, test, and factory paths: human approval required.
 /specs/              @hgn
 /tests/component/    @hgn
 /factory/            @hgn

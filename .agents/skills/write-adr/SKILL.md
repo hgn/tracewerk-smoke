@@ -5,14 +5,14 @@ description: >-
   design decision. Use whenever structure, stack, or interfaces are decided.
 ---
 
-# Skill: ADR schreiben
+# Skill: Write an ADR
 
-## Regeln
-- Dateiname: `specs/adr/NNNN-kurzer-slug.md` (vierstellig aufsteigend).
-- Eine `status: accepted`-ADR wird **nie** inhaltlich geändert — nur durch eine neue ADR mit `supersedes: NNNN` ersetzt.
-- Maximal 60 Zeilen, keine Prosa-Exkurse.
+## Rules
+- Filename: `specs/adr/NNNN-short-slug.md` (four-digit sequential number, hyphens only).
+- Never edit an accepted ADR (`status: accepted`). Create a new ADR with `supersedes: ADR-NNNN`.
+- Max 60 lines. Keep prose tight and direct.
 
-## Pflicht-Vorlage
+## Required Template
 ```markdown
 ---
 id: ADR-NNNN
@@ -21,20 +21,20 @@ date: YYYY-MM-DD
 supersedes: null
 ---
 
-# ADR-NNNN: <Titel>
+# ADR-NNNN: <Title>
 
-## Kontext
-<2–4 Sätze: welches Problem / welche Rahmenbedingung erzwingt eine Entscheidung?>
+## Context
+<2 to 4 short sentences explaining the problem and constraints.>
 
-## Entscheidung
-<Klare, prüfbare Festlegung im Imperativ.>
+## Decision
+<Clear, testable imperative decision.>
 
-## Verworfene Alternativen
-- <Alternative A>: <konkreter Grund für Ablehnung>
+## Rejected Alternatives
+- <Alternative A>: <concrete reason for rejection>
 
-## Konsequenzen
-- <Positive / negative Folgen, Auswirkungen auf Tests oder Betrieb>
+## Consequences
+- <Impact on implementation, tests, or operations>
 ```
 
-## Prüfung
-- Führe `uv run --directory factory factory validate` aus (prüft Schema & Immutability).
+## Verification
+- Run `uv run --directory factory factory validate`.

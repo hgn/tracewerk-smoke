@@ -1,11 +1,11 @@
 ---
-description: Verbindliche Glossar-Treue und durchgängige Anforderungs-Traceability.
+description: Mandatory glossary terms and requirement traceability.
 ---
 
-# Regel: Glossar & Traceability
+# Glossary and Traceability Rule
 
-1. **Glossar-Pflicht:** Ausschließlich definierte Begriffe aus `specs/glossary.yaml` in Anforderungen, Spec, Tickets, Code-Bezeichnern und Tests verwenden.
-2. **Keine verbotenen Aliase:** Begriffe unter `forbidden_aliases` sind tabu (CI schlägt fehl).
-3. **Anforderungs-IDs:** Jede abgeleitete Anforderung nennt `parent_id` aus `specs/hlr.yaml`. Jedes Ticket und jeder Test referenziert mindestens eine gültige `req_id` aus `specs/requirements.yaml` (oder `hlr.yaml`).
-4. **Kein Code ohne Bezug:** Keine Änderung in `product/` ohne Ticket und zugeordnete `req_id`.
-5. **Laserscharfe Texte:** Keine Füllwörter, keine doppelten Wahrheiten, harte Zeilenlimits einhalten.
+1. **Glossary terms:** Use only approved terms from `specs/glossary.yaml` in specs, tickets, code identifiers, and tests.
+2. **Forbidden aliases:** Never use any term listed under `forbidden_aliases` (CI fails).
+3. **Requirement IDs:** Every derived requirement names a valid `parent_id` in `specs/hlr.yaml`. Every ticket and test links at least one valid `req_id`.
+4. **No unlinked code:** Make no change in `product/` without a ticket and a valid `req_id`.
+5. **Strict brevity:** Avoid filler text and duplicate rules. Obey all CI line limits.

@@ -1,1 +1,1 @@
-# Unabhängige Komponententests entstehen blind aus der eingefrorenen Baseline in `specs/`.
+# Independent component tests are written blindly from the frozen baseline in `specs/`.

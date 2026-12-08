@@ -1,3 +1,3 @@
-# High-Level-Anforderungen (HLR-NNNN) — ausschließlich vom Menschen gepflegt.
-# Werden erst nach Abnahme der Software-Fabrik befüllt.
+# High-level requirements (HLR-NNNN), maintained by humans only.
+# Populate only after the factory passes `factory selftest`.
 hlr: []

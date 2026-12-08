@@ -5,20 +5,20 @@ description: >-
   ADRs, and specs/spec.md using a second model before baseline freeze.
 ---
 
-# Skill: Konsistenzprüfung (Zweitmodell)
+# Skill: Consistency Check (Second Model)
 
-## Prüfliste (alle 6 Punkte abarbeiten)
-1. **Ableitungsvollständigkeit:** Jede `HLR-*` hat mindestens eine `REQ-*`; keine verwaiste `parent_id`.
-2. **Spec-Abdeckung:** Jede `REQ-*` erscheint in `specs/spec.md` mit Testnaht.
-3. **Widerspruchsfreiheit:** Keine Konflikte zwischen HLR, REQ, ADRs und Spec.
-4. **Glossar-Reinheit:** Keine Undefinierten Fachbegriffe, keine `forbidden_aliases`.
-5. **Prüfbarkeit:** Jede `REQ-*` ist atomar und messbar prüfbar (keine weichen Begriffe wie „schnell“, „einfach“, „benutzerfreundlich“).
-6. **Offene Fragen:** Abschnitt „Offene Fragen“ in `specs/spec.md` ist leer.
+## Checklist (verify all 6 items)
+1. **Derivation coverage:** Every `HLR-*` has at least one `REQ-*`. No orphan `parent_id` exists.
+2. **Spec coverage:** Every `REQ-*` appears in `specs/spec.md` with a defined test seam.
+3. **Zero conflicts:** No contradictions across HLR, requirements, ADRs, and spec.
+4. **Glossary compliance:** No undefined domain terms and no `forbidden_aliases`.
+5. **Testability:** Every `REQ-*` is atomic and measurable (no vague words like "fast", "simple", or "user-friendly").
+6. **Open questions:** The `## Open Questions` section in `specs/spec.md` is empty.
 
-## Harte Grenzen
-- **Keine Dateien ändern.**
-- **Keine Widersprüche selbst auflösen.**
+## Hard Limits
+- Do not modify any file.
+- Do not resolve contradictions yourself.
 
-## Ausgabe (`AgentRunResult`)
-- `status: "ok"` nur bei 0 Befunden.
-- Bei Befunden: `status: "changes_requested"` mit nummerierter Liste `{id, severity, location, rule, expected, actual}`.
+## Output (`AgentRunResult`)
+- Return `status: "ok"` only when findings count is 0.
+- Otherwise return `status: "changes_requested"` with numbered findings (`id`, `severity`, `location`, `rule_or_req`, `expected`, `actual`).

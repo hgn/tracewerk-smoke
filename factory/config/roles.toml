@@ -1,8 +1,7 @@
-# Zentrale Modell- und Adapter-Zuordnung je Rolle.
-# Unabhängigkeit (Author != Verifier) wird von `factory validate` hart geprüft.
+# Model and adapter assignment per role.
+# Model independence (author != verifier) is enforced by `factory validate`.
 
 [independence]
-# Paare [autor, pruefer], die niemals dasselbe Modell (oder dieselbe Modellfamilie) nutzen dürfen.
 distinct_pairs = [
   ["implementer", "reviewer"],
   ["implementer", "component-test-author"],

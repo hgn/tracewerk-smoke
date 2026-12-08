@@ -1,5 +1,3 @@
-"""CLI der Tracewerk Software-Fabrik (`factory`)."""
-
 from __future__ import annotations
 
 import json
@@ -26,11 +24,11 @@ from factory.validate import validate_git_diff, validate_repo
 
 app = typer.Typer(
     name="factory",
-    help="Deterministische Engine, Validatoren, Tore und Podman-Runner der Tracewerk-Fabrik.",
+    help="Deterministic engine, validators, gates, and Podman runner for Tracewerk.",
     no_args_is_help=True,
 )
-gate_app = typer.Typer(help="Deterministische Tore (entry, ticket, exit).")
-ratchet_app = typer.Typer(help="Kennzahlen-Sperrklinke (check, update).")
+gate_app = typer.Typer(help="Deterministic gates (entry, ticket, exit).")
+ratchet_app = typer.Typer(help="Metric ratchet baseline (check, update).")
 app.add_typer(gate_app, name="gate")
 app.add_typer(ratchet_app, name="ratchet")
 
@@ -43,20 +41,19 @@ def _root(repo_root: Path | None) -> Path:
 def doctor(
     repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
 ) -> None:
-    """Prüft alle Host-Voraussetzungen (git, gh, uv, agy, podman, holdout/main)."""
     root = _root(repo_root)
     checks: list[tuple[str, bool, str]] = [
-        ("git", shutil.which("git") is not None, "benötigt"),
-        ("gh", shutil.which("gh") is not None, "benötigt für GitHub Control-Plane"),
-        ("uv", shutil.which("uv") is not None, "benötigt für Python-Engine"),
-        ("agy", shutil.which("agy") is not None, "Haupt-Agenten-Ökosystem"),
-        ("podman", podman_available(), "benötigt für Rootless-Container-Isolation"),
+        ("git", shutil.which("git") is not None, "required"),
+        ("gh", shutil.which("gh") is not None, "required for GitHub control plane"),
+        ("uv", shutil.which("uv") is not None, "required for Python engine"),
+        ("agy", shutil.which("agy") is not None, "primary agent CLI"),
+        ("podman", podman_available(), "required for Rootless container isolation"),
     ]
     branch_proc = subprocess.run(
         ["git", "-C", str(root), "show-ref", "--verify", "--quiet", "refs/heads/holdout/main"],
         check=False,
     )
-    checks.append(("branch holdout/main", branch_proc.returncode == 0, "Orphan-Holdout-Branch"))
+    checks.append(("branch holdout/main", branch_proc.returncode == 0, "orphan holdout branch"))
 
     failed = False
     for name, ok, hint in checks:
@@ -72,11 +69,10 @@ def doctor(
 def validate(
     repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
 ) -> None:
-    """Prüft alle Anti-Rot-, Schema-, Traceability-, Glossar- und Modell-Unabhängigkeits-Regeln."""
     root = _root(repo_root)
     report = validate_repo(root)
     if report.ok:
-        typer.echo(f"OK: {report.checked_files} Dateien geprüft, 0 Verstöße.")
+        typer.echo(f"OK: {report.checked_files} files checked, 0 violations.")
         return
     for err in report.errors:
         typer.echo(f"ERROR: {err}", err=True)
@@ -90,11 +86,10 @@ def validate_diff(
     head: Annotated[str, typer.Option("--head")],
     repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
 ) -> None:
-    """Prüft Git-Diff gegen die erlaubten Schreibpfade einer Rolle."""
     root = _root(repo_root)
     violations = validate_git_diff(root, role, base, head)
     if not violations:
-        typer.echo(f"OK: Diff für Rolle '{role}' entspricht Pfadschutz.")
+        typer.echo(f"OK: diff for role '{role}' matches path guard.")
         return
     for item in violations:
         typer.echo(f"ERROR: {item}", err=True)
@@ -107,7 +102,6 @@ def ratchet_check(
     allow_override: Annotated[bool, typer.Option("--allow-override")] = False,
     repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
 ) -> None:
-    """Prüft beobachtete Kennzahlen gegen die Sperrklinke (factory/config/ratchet.json)."""
     root = _root(repo_root)
     report = validate_repo(root)
     observed: dict[str, float] = {"factory_validate_errors": float(len(report.errors))}
@@ -120,7 +114,7 @@ def ratchet_check(
         typer.echo(f"REGRESSION: {reg}", err=True)
     if not res.ok:
         raise typer.Exit(code=1)
-    typer.echo("OK: Ratchet bestanden.")
+    typer.echo("OK: ratchet passed.")
 
 
 @ratchet_app.command("update")
@@ -129,7 +123,6 @@ def ratchet_update(
     allow_override: Annotated[bool, typer.Option("--allow-override")] = False,
     repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
 ) -> None:
-    """Hebt die Basislinie bei Verbesserungen an (senkt nur mit --allow-override)."""
     root = _root(repo_root)
     observed = {k: float(v) for k, v in json.loads(metrics_json).items()}
     res = update_ratchet(root, observed, allow_override=allow_override)
@@ -137,7 +130,7 @@ def ratchet_update(
         for reg in res.regressions:
             typer.echo(f"REGRESSION: {reg}", err=True)
         raise typer.Exit(code=1)
-    typer.echo("OK: Ratchet aktualisiert.")
+    typer.echo("OK: ratchet updated.")
 
 
 @gate_app.command("entry")
@@ -145,7 +138,6 @@ def gate_entry(
     baseline: Annotated[str, typer.Option("--baseline")],
     repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
 ) -> None:
-    """Tor 1: Friert specs/ nach erfolgreicher Validierung mit SHA256-Prüfsummen ein."""
     res = run_entry_gate(_root(repo_root), baseline)
     for msg in res.messages:
         typer.echo(msg, err=not res.ok)
@@ -157,7 +149,6 @@ def gate_entry(
 def gate_ticket(
     repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
 ) -> None:
-    """Tor 2: Prüft unveränderte Baseline und leere offene Fragen vor Ticket-Start."""
     res = run_ticket_gate(_root(repo_root))
     for msg in res.messages:
         typer.echo(msg, err=not res.ok)
@@ -172,7 +163,6 @@ def gate_exit(
     holdout_root: Annotated[Path | None, typer.Option("--holdout-root")] = None,
     repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
 ) -> None:
-    """Tor 3: Prüft Validierung, Ratchet, Holdout-Tests und erzeugt das Nachweispaket."""
     res = run_exit_gate(
         _root(repo_root),
         holdout_root=holdout_root,
@@ -189,13 +179,12 @@ def gate_exit(
 def init_github(
     repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
 ) -> None:
-    """Legt alle Fabrik-Labels idempotent im verknüpften GitHub-Repo an."""
     errors = init_github_labels(_root(repo_root))
     if errors:
         for err in errors:
             typer.echo(f"ERROR: {err}", err=True)
         raise typer.Exit(code=1)
-    typer.echo("OK: Alle GitHub-Labels eingerichtet.")
+    typer.echo("OK: all GitHub labels configured.")
 
 
 @app.command("sync-snapshot")
@@ -204,26 +193,24 @@ def sync_snapshot(
     out_file: Annotated[Path, typer.Option("--out-file")],
     repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
 ) -> None:
-    """Exportiert GitHub-Issues eines Milestones als feature_list.json-Snapshot."""
     count = export_feature_snapshot(_root(repo_root), milestone, out_file)
-    typer.echo(f"OK: {count} Issues nach {out_file} exportiert.")
+    typer.echo(f"OK: exported {count} issues to {out_file}.")
 
 
 @app.command()
 def run(
-    role: Annotated[str, typer.Argument(help="Rollenname aus .agents/roles/")],
-    prompt: Annotated[str, typer.Option("--prompt", help="Auftrag / Prompt-Text")],
+    role: Annotated[str, typer.Argument(help="Role name from .agents/roles/")],
+    prompt: Annotated[str, typer.Option("--prompt", help="Task prompt text")],
     issue: Annotated[str | None, typer.Option("--issue")] = None,
     holdout_root: Annotated[Path | None, typer.Option("--holdout-root")] = None,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
     repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
 ) -> None:
-    """Führt genau eine Rolle isoliert im Rootless-Podman-Container aus."""
     root = _root(repo_root)
     cards = load_role_cards(root)
     roles_cfg = load_roles_config(root)
     if role not in cards or role not in roles_cfg.roles:
-        typer.echo(f"ERROR: Unbekannte Rolle '{role}'.", err=True)
+        typer.echo(f"ERROR: unknown role '{role}'.", err=True)
         raise typer.Exit(code=1)
 
     card = cards[role]
@@ -241,7 +228,7 @@ def run(
             typer.echo("DRY-RUN: " + " ".join(pod_cmd))
             return
         if not podman_available():
-            typer.echo("ERROR: podman ist lokal nicht installiert.", err=True)
+            typer.echo("ERROR: podman is not installed locally.", err=True)
             raise typer.Exit(code=1)
         proc = subprocess.run(pod_cmd, capture_output=True, text=True, check=False)
         if proc.returncode != 0:
@@ -264,11 +251,10 @@ def selftest(
     allow_no_podman: Annotated[bool, typer.Option("--allow-no-podman")] = False,
     repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
 ) -> None:
-    """Führt den kompletten Factory-TÜV (8 Abnahmekriterien) aus."""
     checks = run_selftest(_root(repo_root), allow_no_podman=allow_no_podman)
     failed = False
     for check in checks:
-        typer.echo(f"[{check.status:<4}] {check.name} — {check.detail}")
+        typer.echo(f"[{check.status:<4}] {check.name}: {check.detail}")
         if check.status == "FAIL":
             failed = True
     if failed:

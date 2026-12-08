@@ -1,31 +1,31 @@
-name: Defect / Kundenmeldung
-description: Fehler nach Integration oder Release – mit Pflicht-Escape-Analyse.
+name: Defect / Bug Report
+description: Defect found after integration or release, with mandatory escape analysis.
 title: "[DEFECT] "
 labels: ["type:defect", "status:open"]
 body:
   - type: input
-    id: req_id
+    id: req-id
     attributes:
-      label: Betroffene Anforderungs-ID (oder 'NEW-REQ')
-      placeholder: REQ-0001 oder NEW-REQ
+      label: Linked requirement ID (or 'NEW-REQ')
+      placeholder: REQ-0001 or NEW-REQ
     validations:
       required: true
   - type: textarea
     id: reproduction
     attributes:
-      label: Minimale Reproduktion (exakte Schritte/Eingaben)
+      label: Minimal reproduction (exact commands and inputs)
     validations:
       required: true
   - type: textarea
-    id: observed_vs_expected
+    id: observed-vs-expected
     attributes:
-      label: Ist-Verhalten vs. Soll-Verhalten
+      label: Actual vs expected behavior
     validations:
       required: true
   - type: dropdown
-    id: escape_cause
+    id: escape-cause
     attributes:
-      label: Escape-Analyse — Primärursache (vor Schließen Pflicht)
+      label: Escape analysis primary cause (required before closing)
       options:
         - pending
         - requirement
@@ -35,12 +35,12 @@ body:
     validations:
       required: true
   - type: input
-    id: error_class
+    id: error-class
     attributes:
-      label: Fehlerklasse (EC-NNNN aus factory/registry/error-classes.yaml)
+      label: Error class (EC-NNNN in factory/registry/error-classes.yaml)
       placeholder: EC-0001
   - type: textarea
-    id: factory_fix
+    id: factory-fix
     attributes:
-      label: Fabrik-Fix (wie verhindert die Fabrik diese Klasse künftig?)
-      placeholder: Neuer Validator / Komponententest / bereinigte Regel
+      label: Factory fix (how the factory prevents this error class next time)
+      placeholder: New validator / component test / pruned rule

@@ -1,5 +1,3 @@
-"""Kennzahlen-Sperrklinke (Ratchet): Verbesserungen heben, Rückschritte blockieren."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -33,12 +31,12 @@ def evaluate_ratchet(
         target = metric.value
         if metric.direction == "higher_is_better":
             if current < target:
-                regressions.append(f"{name}: {current} < Basislinie {target}")
+                regressions.append(f"{name}: {current} < baseline {target}")
             elif current > target:
                 improvements.append(f"{name}: {target} -> {current}")
         else:
             if current > target:
-                regressions.append(f"{name}: {current} > Basislinie {target}")
+                regressions.append(f"{name}: {current} > baseline {target}")
             elif current < target:
                 improvements.append(f"{name}: {target} -> {current}")
 
@@ -52,7 +50,6 @@ def update_ratchet(
     *,
     allow_override: bool = False,
 ) -> RatchetResult:
-    """Hebt die Basislinie bei Verbesserungen automatisch an; senkt nur mit Override."""
     result = evaluate_ratchet(repo_root, observed, allow_override=allow_override)
     if not result.ok:
         return result

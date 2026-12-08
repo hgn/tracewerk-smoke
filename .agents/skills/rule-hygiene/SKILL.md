@@ -5,13 +5,13 @@ description: >-
   rules into executable validators whenever a rule is added or revised.
 ---
 
-# Skill: Regel-Hygiene (Anti-Rot)
+# Skill: Rule Hygiene (Anti-Rot)
 
-## Wann anwenden
-- Nach jeder Escape-Analyse oder periodischen Durchsicht, bevor eine neue Regel in `.agents/` oder `AGENTS.md` aufgenommen wird.
+## When to Run
+- After every escape analysis or role audit, before adding or editing any rule in `.agents/` or `AGENTS.md`.
 
-## Prüfschritte (in dieser Reihenfolge)
-1. **Automatisierbar?** Lässt sich die Regel als deterministischer Check in `factory/src/factory/validate.py` oder CI kodieren? → **Immer Code statt Prosa wählen!**
-2. **Duplikat oder Widerspruch?** Prüfe `AGENTS.md`, `.agents/rules/`, `.agents/roles/` und `.agents/skills/` auf Überlappung oder Konflikt → **alte Regel streichen oder umschreiben, nie blind anhängen.**
-3. **Budget-Check:** Prüfe alle harten Zeilenlimits (`AGENTS.md` ≤ 80, `rules` ≤ 50, `roles` ≤ 40, `skills` ≤ 150).
-4. **Verifizieren:** `uv run --directory factory factory validate` muss grün bleiben.
+## Steps (in order)
+1. **Can code enforce it?** If the rule is deterministic, add a check to `factory/src/factory/validate.py` or CI instead of prose.
+2. **Duplicate or conflict?** Search `AGENTS.md`, `.agents/rules/`, `.agents/roles/`, and `.agents/skills/`. Delete or rewrite stale rules instead of appending.
+3. **Budget check:** Verify all line limits (`AGENTS.md` <= 80, rules <= 50, roles <= 40, skills <= 150) and plain English STE style.
+4. **Verify:** Run `uv run --directory factory factory validate`.

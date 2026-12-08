@@ -5,29 +5,29 @@ description: >-
   grilling outcomes, glossary, and ADRs.
 ---
 
-# Skill: Anforderungen ableiten
+# Skill: Derive Requirements
 
-## Eingang
-- `specs/hlr.yaml`, `specs/glossary.yaml`, `specs/adr/*.md`, Grilling-Ergebnisse.
+## Inputs
+- `specs/hlr.yaml`, `specs/glossary.yaml`, `specs/adr/*.md`, grilling outcomes.
 
-## Regeln je Anforderung (`REQ-NNNN`)
-1. **Atomar:** Genau eine Aussage pro ID.
-2. **Rückführbar:** Jede Anforderung trägt eine gültige `parent_id` aus `specs/hlr.yaml`.
-3. **Prüfbar:** Konkretes Akzeptanzkriterium; bei Leistung/Mengen zwingend messbare Zahl.
-4. **Glossar-konform:** Nur Begriffe aus `specs/glossary.yaml`; keine `forbidden_aliases`.
-5. **Vollständig:** Jede HLR wird durch mindestens eine abgeleitete Anforderung verfeinert.
-6. **Unveränderlich:** `specs/hlr.yaml` nicht anfassen. Bei HLR-Widerspruch sofort `HALT`.
+## Rules per Requirement (`REQ-NNNN`)
+1. **Atomic:** State exactly one requirement per ID.
+2. **Traceable:** Name a valid `parent_id` from `specs/hlr.yaml`.
+3. **Testable:** Include a concrete criterion. State a measurable number for performance or volume.
+4. **Glossary-clean:** Use only terms from `specs/glossary.yaml`. Avoid all `forbidden_aliases`.
+5. **Complete:** Every HLR has at least one derived requirement.
+6. **Immutable HLR:** Never edit `specs/hlr.yaml`. On any HLR conflict, emit `HALT`.
 
 ## Format (`specs/requirements.yaml`)
 ```yaml
 requirements:
   - id: REQ-0001
     parent_id: HLR-0001
-    title: <knapper Titel>
-    statement: <eindeutige Muss-Aussage>
+    title: <short title>
+    statement: <clear mandatory statement>
     verification: unit | component | acceptance
-    criterion: <messbares Prüfkriterium>
+    criterion: <measurable pass criterion>
 ```
 
-## Prüfung
-- `uv run --directory factory factory validate` muss grün sein.
+## Verification
+- Run `uv run --directory factory factory validate`.

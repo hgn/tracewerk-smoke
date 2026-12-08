@@ -1,77 +1,71 @@
 # Factory Architecture
 
-Leitbild der agentischen Software-Fabrik für **Tracewerk**: einfache Strukturen, physische Grenzen, null Daten-Rot, dauerhaft autarker Betrieb.
+Design of the agentic software factory for **Tracewerk**: simple structures, hard isolation, zero rot, and long-term autonomous operation.
 
----
-
-## 1. Repository- & Isolations-Architektur (Verzeichnisebene)
+## 1. Repository Layout and Container Isolation
 
 ![Repository Layout and Container Isolation](assets/repo-and-isolation.jpg)
 
-Alle Artefakte leben in **einem einzigen GitHub-Repo** (`hgn/tracewerk`, SHA-256), getrennt in genau **6 Top-Level-Ordner auf `main`** und einen historienfreien **Orphan-Branch `holdout/main`**:
+All artifacts live in **one GitHub repository** (`hgn/tracewerk`, SHA-256), split into **6 top-level folders on `main`** and one isolated **orphan branch `holdout/main`**:
 
 ```text
 tracewerk/                          # Branch: main
-├── AGENTS.md                       # <= 80 Zeilen: Einstieg, Rangfolge, Kommandos
-├── README.md                       # <= 50 Zeilen: Kurzüberblick für Menschen
+├── AGENTS.md                       # <= 80 lines: entry point, precedence, commands
+├── README.md                       # <= 50 lines: human overview
 ├── .agents/                        # Standard: agentskills.io + Antigravity
-│   ├── rules/                      # 3 immer aktive Basisregeln (<= 50 Zeilen/Datei)
-│   ├── roles/                      # 13 Rollenkarten (YAML-Mounts + <= 40 Zeilen)
-│   └── skills/<name>/SKILL.md      # 15 progressive Skills (<= 150 Zeilen, on-demand)
-├── .github/                        # Control-Plane: Issue Forms, CODEOWNERS, 5 CI-Workflows
-├── specs/                          # Einziger :ro-Vertragsordner (HLR, Req, Glossar, Spec, ADRs, Lock)
-├── factory/                        # Deterministische Engine (Python / uv), Container, Config, Register
-├── product/                        # Produktcode + Unit-Tests (Umsetzer :rw; erst nach Factory-TÜV)
-└── tests/component/                # Unabhängige Komponententests (Umsetzer :ro, ausführbar)
+│   ├── rules/                      # 4 always-on base rules (<= 50 lines/file)
+│   ├── roles/                      # 13 role cards (YAML mounts + <= 40 lines)
+│   └── skills/<name>/SKILL.md      # 15 progressive skills (<= 150 lines, on-demand)
+├── .github/                        # Control plane: issue forms, CODEOWNERS, 5 CI workflows
+├── specs/                          # Single :ro contract (HLR, reqs, glossary, spec, ADRs, lock)
+├── factory/                        # Deterministic engine (Python / uv), containers, config, registries
+├── product/                        # App code + unit tests (implementer :rw; empty until sign-off)
+└── tests/component/                # Independent component tests (implementer :ro, executable)
 
-Branch holdout/main                 # Orphan-Branch ohne gemeinsame Git-Historie mit main
-├── manifest.yaml                   # test_id -> req_ids (teils nur aus HLR)
-└── tests/                          # Gesperrte E2E-Abnahmetests (nur am Ausgangstor gemountet)
+Branch holdout/main                 # Orphan branch with zero shared Git history
+├── manifest.yaml                   # test_id -> req_ids (partly HLR-only)
+└── tests/                          # Locked E2E acceptance tests (mounted at Exit Gate only)
 ```
 
-### Warum genau diese Struktur?
-- **Kein `docs/`-Friedhof & keine Log-Ablagerungen in Git:** ADRs liegen unter `specs/adr/` (Teil des `:ro`-Vertrags); Telemetrie und Release-Snapshots wandern in GitHub Actions / Release Artifacts.
-- **YAML/JSON vor Prosa:** `hlr.yaml`, `requirements.yaml`, `glossary.yaml`, `roles.toml`, `budgets.toml` und `ratchet.json` sind eindeutig und zu 100 % maschinenvalidierbar.
-- **Physische Sperre trotz Single-Repo:** Nur der Host-Orchestrator (`factory`) besitzt `.git` und `GH_TOKEN`. Jeder Rootless-Podman-Container startet gehärtet (`--read-only`, `--cap-drop=ALL`, `--security-opt=no-new-privileges`) auf einem `.git`-freien Snapshot mit strikten `:ro`/`:rw`-Mounts. Verbotene Pfade existieren im Container physisch nicht.
+### Why This Layout
+- **No `docs/` graveyard and no log bloat in Git:** ADRs live in `specs/adr/` as part of the single `:ro` contract. Telemetry and release snapshots go to GitHub Actions and Release Artifacts.
+- **Structured YAML/JSON over prose:** `hlr.yaml`, `requirements.yaml`, `glossary.yaml`, `roles.toml`, `budgets.toml`, and `ratchet.json` are concise and 100% machine-validated.
+- **Physical isolation in a single repo:** Only the host orchestrator (`factory`) holds `.git` and `GH_TOKEN`. Every Rootless Podman container runs hardened (`--read-only`, `--cap-drop=ALL`, `--security-opt=no-new-privileges`) on a `.git`-free snapshot with strict `:ro` and `:rw` mounts. Hidden paths do not exist inside the container.
 
----
-
-## 2. Rollen, Modell-Unabhängigkeit & Interaktion
+## 2. Roles, Model Independence, and Interactions
 
 ![Roles, Model Independence and Loops](assets/roles-and-loops.jpg)
 
-Grundregel: **Autor ≠ Prüfer ≠ Merger** und **Umsetzer-Modellfamilie ≠ Prüfer-/Test-Autor-Modellfamilie** (erzwungen durch `factory validate` anhand von `factory/config/roles.toml`).
+Hard rule: **Author != Verifier != Merger**, and **builder model family != verifier and test-author model family** (enforced by `factory validate` from `factory/config/roles.toml`).
 
-| Rolle | Motor / Familie | Mount `:ro` | Mount `:rw` | Unsichtbar | Übergibt an |
+| Role | Engine / Family | Mount `:ro` | Mount `:rw` | Hidden | Hands off to |
 | --- | --- | --- | --- | --- | --- |
-| **Mensch** | Mensch | alles | `specs/hlr.yaml`, Tore | – | `req-reviewer`, `specifier`, Tor 1 & Tor 4 |
-| **Koordinator / Tore / CI** | Deterministisch (*kein KI*) | alles | GitHub / Locks | – | Startet Rollen, erzwingt 3-Strikes, Ratchet & Auto-Merge |
-| `req-reviewer` | `agy` / Claude 5.5 | `specs` | – | `product`, `tests`, `holdout` | Mensch (`clarification`-Issues) |
-| `specifier` | `agy` / Gemini 4 | `specs/hlr.yaml` | `glossary`, `adr`, `spec.md` | `product`, `tests`, `holdout` | `req-author` (ohne Kontext-Reset) |
+| **Human Operator** | Human | all | `specs/hlr.yaml`, gates | none | `req-reviewer`, `specifier`, Gate 1, Gate 4 |
+| **Coordinator / Gates / CI** | Deterministic (no AI) | all | GitHub / locks | none | Runs roles, enforces 3-strikes, ratchet, auto-merge |
+| `req-reviewer` | `agy` / Claude 5.5 | `specs` | none | `product`, `tests`, `holdout` | Human (`clarification` issues) |
+| `specifier` | `agy` / Gemini 4 | `specs/hlr.yaml` | `glossary`, `adr`, `spec.md` | `product`, `tests`, `holdout` | `req-author` (same context) |
 | `req-author` | `agy` / Gemini 4 | `hlr`, `glossary`, `adr`, `spec` | `specs/requirements.yaml` | `product`, `tests`, `holdout` | `consistency-checker` |
-| `consistency-checker` | `agy` / Claude 5.5 | `specs` | – | `product`, `tests`, `holdout` | Mensch (Tor 1: Baseline-Abnahme) |
-| `ticket-slicer` | `agy` / Gemini 4 | `specs` | – | `product`, `tests`, `holdout` | GitHub Issues (`type:slice`) |
-| `planner` | `agy` / Gemini 4 | `specs`, `product`, `tests/component` | – | `holdout` | `implementer` (Plan-JSON, frischer Kontext) |
-| `implementer` | `agy` / Gemini 4 | `specs`, `tests/component` | `product` | `holdout` | Host-Diff-Check → PR → `reviewer` & CI |
-| `reviewer` | `agy` / Claude 5.5 | `specs`, `product`, `tests/component` | – | `holdout` | Auto-Merge (bei `ok`) oder Befund an `implementer` |
-| `component-test-author` | `agy` / Claude 5.5 | `specs` | `tests/component` | `product`, `holdout` | `main` (für `implementer` danach `:ro`) |
-| `holdout-test-author` | `agy` / Claude 5.5 | `specs` | `holdout` | `product`, `tests/component` | `holdout/main` (nur im Ausgangstor ausgeführt) |
-| `escape-analyst` | `agy` / Claude 5.5 | `specs`, `product`, `tests`, `factory` | `factory/registry` | `holdout` | Doppelter Fix: Produkt-Ticket + Fabrik-Validator/Regel |
-| `role-auditor` | `agy` / Claude 5.5 | `specs`, `product`, `tests`, `factory`, `.agents` | – | `holdout` | Mensch (`type:audit`-Entscheidungs-Issues) |
-| `exploratory-qa` *(opt.)* | `agy` / Gemini 4 | `specs/hlr.yaml`, `specs/spec.md` | – | `product`, `tests`, `holdout` | Mensch / `defect`-Issues gegen Release-Kandidat |
+| `consistency-checker` | `agy` / Claude 5.5 | `specs` | none | `product`, `tests`, `holdout` | Human (Gate 1: baseline freeze) |
+| `ticket-slicer` | `agy` / Gemini 4 | `specs` | none | `product`, `tests`, `holdout` | GitHub Issues (`type:slice`) |
+| `planner` | `agy` / Gemini 4 | `specs`, `product`, `tests/component` | none | `holdout` | `implementer` (plan JSON, fresh context) |
+| `implementer` | `agy` / Gemini 4 | `specs`, `tests/component` | `product` | `holdout` | Host diff guard -> PR -> `reviewer` and CI |
+| `reviewer` | `agy` / Claude 5.5 | `specs`, `product`, `tests/component` | none | `holdout` | Auto-merge (`ok`) or findings to `implementer` |
+| `component-test-author` | `agy` / Claude 5.5 | `specs` | `tests/component` | `product`, `holdout` | `main` (`:ro` for `implementer`) |
+| `holdout-test-author` | `agy` / Claude 5.5 | `specs` | `holdout` | `product`, `tests/component` | `holdout/main` (run at Exit Gate only) |
+| `escape-analyst` | `agy` / Claude 5.5 | `specs`, `product`, `tests`, `factory` | `factory/registry` | `holdout` | Double fix: product ticket + factory guard |
+| `role-auditor` | `agy` / Claude 5.5 | `specs`, `product`, `tests`, `factory`, `.agents` | none | `holdout` | Human (`type:audit` decision issues) |
+| `exploratory-qa` (opt.) | `agy` / Gemini 4 | `specs/hlr.yaml`, `specs/spec.md` | none | `product`, `tests`, `holdout` | Human / `defect` issues on release candidate |
 
-*(Über `AgentAdapter` lassen sich einzelne Rollen in `factory/config/roles.toml` jederzeit ohne Code-Änderung auf `claude` oder `codex` umstellen.)*
+`AgentAdapter` allows switching any role to `claude` or `codex` in `factory/config/roles.toml` with zero code changes.
 
----
+## 3. Core Principles and Anti-Rot Guards
 
-## 3. Kernprinzipien & Qualitäts-Schutzschilde
-
-- **$\text{Agent} = \text{Model} + \text{Harness}$.** Qualität entsteht im deterministischen Harness (Validatoren, Mount-Grenzen, Ratchet), nicht durch lange Prosa-Prompts.
-- **Frischer Kontext je Schritt.** Jeder Container-Lauf erhält per Least-Privilege nur `AGENTS.md`, `.agents/rules/`, seine eigene Rollenkarte und seine eigenen Skills (bleibt in der 40–60-%-Smart-Zone).
-- **Widerspruch heißt `HALT`.** Rangfolge: `specs/hlr.yaml` > `specs/requirements.yaml` > `specs/adr/` > `specs/spec.md` > GitHub Issue > Plan. Kein Agent löst Widersprüche selbst auf.
-- **Halb-autonome Schleifen & 4 Tore:**
-  1. **Tor 1 (Eingangstor):** Mensch nimmt Konsistenzbericht & `specs/` ab → `factory gate entry` erzeugt `specs/baseline.lock.json` (SHA256).
-  2. **Tor 2 (Ticket-Tor):** Gesperrte Baseline unverändert, `## Offene Fragen` leer.
-  3. **Innere Schleife:** Ticket-Level Test-First → CI + Komponententests + Zweitmodell-Reviewer → **Auto-Merge** bei Grün; **HALT** nach 3 identischen Befunden oder Budget-Ende.
-  4. **Tor 3 (Ausgangstor, `--network=none`) & Tor 4 (Release):** Unit + Component + Holdout + Ratchet → bei Holdout-Rot wird nur `{test_id, req_ids, status, observed_behavior}` gemeldet (nie Testcode); bei Grün folgt menschliche Release-Freigabe mit Nachweispaket.
-- **Anti-Rot ab Tag 1:** Harte Zeilenlimits (`AGENTS.md` ≤ 80, Rules ≤ 50, Roles ≤ 40, Skills ≤ 150, ADRs ≤ 60), Ratchet (`factory/config/ratchet.json`), Pflicht-Escape-Analyse bei jedem Defect und `factory selftest` (8-Punkte-Factory-TÜV).
+- **Agent = Model + Harness:** Quality comes from deterministic guards (validators, container mounts, ratchet), not long prose prompts.
+- **Fresh context per step:** Each container receives only `AGENTS.md`, `.agents/rules/`, its own role card, and its own skills to stay in the 40 to 60% smart context zone.
+- **Conflict means HALT:** Precedence is `specs/hlr.yaml` > `specs/requirements.yaml` > `specs/adr/` > `specs/spec.md` > GitHub Issue > Plan. No agent resolves a contradiction alone.
+- **Semi-autonomous loops and 4 gates:**
+  1. **Gate 1 (Entry Gate):** Human signs off `specs/` -> `factory gate entry` writes `specs/baseline.lock.json` (SHA-256).
+  2. **Gate 2 (Ticket Gate):** Frozen baseline is intact and `## Open Questions` is empty.
+  3. **Inner Loop:** Ticket-level test-first -> CI + component tests + second-model reviewer -> **auto-merge** on green; **HALT** after 3 identical findings or budget limit.
+  4. **Gate 3 (Exit Gate, `--network=none`) and Gate 4 (Release):** Unit + component + holdout + ratchet. Holdout failures return only `{test_id, req_ids, status, observed_behavior}` (never test source). Human approves the release with the evidence bundle.
+- **Day-1 anti-rot checks:** Hard line caps (`AGENTS.md` <= 80, rules <= 50, roles <= 40, skills <= 150, ADRs <= 60), hyphen-only filenames, no em-dashes, ratchet (`factory/config/ratchet.json`), mandatory escape analysis on every defect, and `factory selftest` (8-point verification).

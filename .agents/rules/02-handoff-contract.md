@@ -1,18 +1,18 @@
 ---
-description: Feste Nachrichtenformate für Übergaben, Befunde, Klärungen und Halt-Meldungen.
+description: Fixed handoff, review, clarification, and halt message contract.
 ---
 
-# Regel: Übergabe- & Nachrichtenvertrag
+# Handoff Message Contract
 
-Jede Agenten-Übergabe folgt dem strikten JSON-Schema (`AgentRunResult`) und – bei GitHub-Kommentaren – dem festen Kopf:
+Every agent run returns valid `AgentRunResult` JSON. GitHub comments start with one header line:
 
-`Absender an Empfänger: <Art> <Bezug>`
+`<Sender> to <Recipient>: <Kind> <Reference>`
 
-Erlaubte `<Art>`: `Auftrag` | `Übergabe` | `Befund` | `Klärungsfrage` | `Halt`.
+Allowed `<Kind>`: `Order` | `Handoff` | `Finding` | `Clarification` | `Halt`.
 
-Pflichtfelder je Nachricht:
-- **Bezug:** Issue-/PR-Nummer und betroffene `req_ids`.
+Required fields:
+- **Reference:** Issue or PR number and affected `req_ids`.
 - **Status:** `ok` | `changes_requested` | `halt`.
-- **Artefakte:** Exakte Dateipfade (keine Prosa-Zusammenfassungen langer Logs).
-- **Befunde / Offene Punkte:** Nummerierte Liste mit Datei, Regel/Req-ID, Ist, Soll.
-- **Kein Beschönigen:** Ungeprüfte oder fehlgeschlagene Checks immer als rot melden.
+- **Artifacts:** Exact file paths (no long log prose).
+- **Findings:** Numbered list with file, line, rule or req ID, expected, actual.
+- **No sugarcoating:** Report every skipped or failed check as red.

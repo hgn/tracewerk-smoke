@@ -1,5 +1,5 @@
-# Gehärtetes Basis-Image für isolierte Agenten-Läufe (Rootless Podman).
-# Kein GitHub-Token, kein .git-Repo im Container; Host mountet nur freigegebene Pfade.
+# Hardened base image for isolated agent runs (Rootless Podman).
+# Host mounts only allowed role paths without .git or GH_TOKEN.
 FROM debian:bookworm-slim
 
 ENV DEBIAN_FRONTEND=noninteractive \

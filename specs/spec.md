@@ -1,24 +1,24 @@
-# Spezifikation (Tracewerk)
+# Specification (Tracewerk)
 
-> Wird erst nach Abnahme der Software-Fabrik (`factory selftest`) über Grilling, Glossar, ADRs und Anforderungen befüllt.
+Populate after factory sign-off (`factory selftest`) via grilling, glossary, ADRs, and derived requirements.
 
-## Problem & Ziel
-<!-- Nach Grilling ausfüllen -->
+## Problem and Goal
+<!-- Fill after grilling -->
 
-## Abläufe aus Nutzersicht
-<!-- Jeder Ablauf referenziert seine REQ-NNNN -->
+## User Flows
+<!-- Reference REQ-NNNN for each flow -->
 
-## Schnittstellen & Datenverträge
-<!-- Exakte Formate, Fehlercodes, Randfälle -->
+## Interfaces and Data Contracts
+<!-- Exact formats, exit codes, edge cases -->
 
-## Architekturbezug
-<!-- Verweise auf specs/adr/NNNN-*.md -->
+## Architecture References
+<!-- Link to specs/adr/NNNN-*.md -->
 
-## Testnähte & Verifikationsplan
-<!-- Unit vs. Component vs. Holdout-Acceptance -->
+## Test Seams and Verification Plan
+<!-- Unit vs component vs holdout acceptance -->
 
-## Nicht-Ziele
-<!-- Explizite Ausschlüsse -->
+## Non-Goals
+<!-- Explicit exclusions -->
 
-## Offene Fragen
-Keine.
+## Open Questions
+None.

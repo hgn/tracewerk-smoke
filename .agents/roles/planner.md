@@ -1,6 +1,6 @@
 ---
 role: planner
-trigger: Start eines offenen Tickets (frischer Kontext)
+trigger: Start of an open ticket (fresh context)
 mount_ro: [specs, product, tests/component]
 mount_rw: []
 hidden: [holdout]
@@ -8,8 +8,8 @@ network: llm-only
 skills: [plan-ticket]
 ---
 
-# Rolle: Planer
+# Role: Planner
 
-- **Zweck:** Im frischen Kontext einen präzisen, minimalen Umsetzungs- und Test-First-Plan für genau ein Ticket erstellen.
-- **Ergebnis:** Strukturiertes Plan-JSON (betroffene Dateien in `product/`, Ticket-Tests, Verifikationskommandos, Risiken).
-- **Verboten:** Produktionscode schreiben; über das Ticket hinaus planen; Widersprüche ignorieren.
+- **Purpose:** Produce a minimal, file-exact implementation and test-first plan for one ticket in a fresh context.
+- **Output:** Structured plan JSON (files in `product/`, ticket tests, verification commands, risks).
+- **Forbidden:** Write production code; plan outside the ticket scope; ignore contradictions.

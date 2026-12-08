@@ -1,5 +1,3 @@
-"""Deterministische Anti-Rot-, Schema-, Traceability- und Pfadschutz-Validatoren."""
-
 from __future__ import annotations
 
 import hashlib
@@ -27,6 +25,13 @@ from factory.models import (
     RequirementsFile,
 )
 
+IGNORED_DIRS: frozenset[str] = frozenset(
+    {".git", ".venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
+)
+ALLOWED_UNDERSCORE_NAMES: frozenset[str] = frozenset(
+    {"__init__.py", "ISSUE_TEMPLATE", "PULL_REQUEST_TEMPLATE.md"}
+)
+
 
 @dataclass
 class ValidationReport:
@@ -44,12 +49,38 @@ def sha256_file(path: Path) -> str:
 
 def _check_line_limit(path: Path, max_lines: int, report: ValidationReport) -> None:
     if not path.is_file():
-        report.errors.append(f"Pflichtdatei fehlt: {path}")
+        report.errors.append(f"Required file missing: {path}")
         return
     report.checked_files += 1
     count = len(path.read_text(encoding="utf-8").splitlines())
     if count > max_lines:
-        report.errors.append(f"Zeilenlimit überschritten: {path} hat {count} > {max_lines} Zeilen")
+        report.errors.append(f"Line limit exceeded: {path} has {count} > {max_lines} lines")
+
+
+def validate_filenames(repo_root: Path, report: ValidationReport) -> None:
+    for path in sorted(repo_root.rglob("*")):
+        rel = path.relative_to(repo_root)
+        if any(part in IGNORED_DIRS for part in rel.parts):
+            continue
+        if "_" in path.name and path.name not in ALLOWED_UNDERSCORE_NAMES:
+            report.errors.append(f"Filename uses underscore (use hyphen): {rel.as_posix()}")
+
+
+def validate_prose_hygiene(repo_root: Path, report: ValidationReport) -> None:
+    targets: list[Path] = [
+        repo_root / "AGENTS.md",
+        repo_root / "README.md",
+        *sorted((repo_root / ".agents").rglob("*.md")),
+        *sorted((repo_root / "specs").rglob("*.md")),
+        *sorted((repo_root / "factory").glob("*.md")),
+    ]
+    for path in targets:
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8")
+        if "\u2014" in text or "\u2013" in text:
+            rel = path.relative_to(repo_root).as_posix()
+            report.errors.append(f"Disallowed em-dash or en-dash in {rel}")
 
 
 def validate_agents_and_budgets(repo_root: Path, report: ValidationReport) -> None:
@@ -59,8 +90,7 @@ def validate_agents_and_budgets(repo_root: Path, report: ValidationReport) -> No
     _check_line_limit(repo_root / "AGENTS.md", limits.agents_md, report)
     _check_line_limit(repo_root / "README.md", limits.readme_md, report)
 
-    rules_dir = repo_root / ".agents/rules"
-    for rule_file in sorted(rules_dir.glob("*.md")):
+    for rule_file in sorted((repo_root / ".agents/rules").glob("*.md")):
         _check_line_limit(rule_file, limits.rule_md, report)
 
     skills_dir = repo_root / ".agents/skills"
@@ -79,47 +109,46 @@ def validate_agents_and_budgets(repo_root: Path, report: ValidationReport) -> No
         desc = str(fm.get("description", "")).strip()
         if name != skill_dir.name:
             report.errors.append(
-                f"{skill_md}: Frontmatter name '{name}' != Ordnername '{skill_dir.name}'"
+                f"{skill_md}: frontmatter name '{name}' != directory '{skill_dir.name}'"
             )
         if not desc:
-            report.errors.append(f"{skill_md}: Frontmatter description fehlt")
+            report.errors.append(f"{skill_md}: frontmatter description missing")
         available_skills.add(skill_dir.name)
 
-    roles_dir = repo_root / ".agents/roles"
-    for role_file in sorted(roles_dir.glob("*.md")):
+    for role_file in sorted((repo_root / ".agents/roles").glob("*.md")):
         _check_line_limit(role_file, limits.role_md, report)
 
     try:
         role_cards = load_role_cards(repo_root)
         roles_cfg = load_roles_config(repo_root)
     except Exception as exc:
-        report.errors.append(f"Rollen-Konfiguration ungültig: {exc}")
+        report.errors.append(f"Invalid role configuration: {exc}")
         return
 
     for role_name, card in role_cards.items():
         if role_name not in roles_cfg.roles:
-            report.errors.append(f"Rolle '{role_name}' fehlt in factory/config/roles.toml")
+            report.errors.append(f"Role '{role_name}' missing in factory/config/roles.toml")
         for skill in card.skills:
             if skill not in available_skills:
                 report.errors.append(
-                    f"Rollenkarte '{role_name}' referenziert fehlenden Skill '{skill}'"
+                    f"Role card '{role_name}' references missing skill '{skill}'"
                 )
 
     for cfg_role in roles_cfg.roles:
         if cfg_role not in role_cards:
-            report.errors.append(f"roles.toml definiert unbekannte Rolle '{cfg_role}'")
+            report.errors.append(f"roles.toml defines unknown role '{cfg_role}'")
 
-    # Modell-Unabhängigkeit erzwingen (Autor != Prüfer/Test-Autor)
+    # Author and verifier pairs must never share a model or model family.
     for author, verifier in roles_cfg.distinct_pairs:
         if author not in roles_cfg.roles or verifier not in roles_cfg.roles:
-            report.errors.append(f"Unabhängigkeits-Paar unbekannt: {author} vs {verifier}")
+            report.errors.append(f"Unknown independence pair: {author} vs {verifier}")
             continue
         a_cfg = roles_cfg.roles[author]
         v_cfg = roles_cfg.roles[verifier]
         if a_cfg.model == v_cfg.model or a_cfg.family == v_cfg.family:
             report.errors.append(
-                f"Modell-Unabhängigkeit verletzt: {author} ({a_cfg.family}/{a_cfg.model}) "
-                f"und {verifier} ({v_cfg.family}/{v_cfg.model}) teilen Modell/Familie"
+                f"Model independence violated: {author} ({a_cfg.family}/{a_cfg.model}) "
+                f"and {verifier} ({v_cfg.family}/{v_cfg.model}) share model or family"
             )
 
 
@@ -134,7 +163,7 @@ def validate_specs(repo_root: Path, report: ValidationReport) -> None:
 
     for required in (hlr_path, req_path, glossary_path, spec_md_path):
         if not required.is_file():
-            report.errors.append(f"Spec-Pflichtdatei fehlt: {required}")
+            report.errors.append(f"Required spec file missing: {required}")
             return
         report.checked_files += 1
 
@@ -147,7 +176,7 @@ def validate_specs(repo_root: Path, report: ValidationReport) -> None:
             yaml.safe_load(glossary_path.read_text(encoding="utf-8"))
         )
     except Exception as exc:
-        report.errors.append(f"Spec-YAML-Schema ungültig: {exc}")
+        report.errors.append(f"Invalid spec YAML schema: {exc}")
         return
 
     hlr_ids = {item.id for item in hlr_file.hlr}
@@ -156,28 +185,26 @@ def validate_specs(repo_root: Path, report: ValidationReport) -> None:
 
     for req in req_file.requirements:
         if req.id in req_ids:
-            report.errors.append(f"Doppelte Anforderungs-ID: {req.id}")
+            report.errors.append(f"Duplicate requirement ID: {req.id}")
         req_ids.add(req.id)
         if req.parent_id not in hlr_ids:
             report.errors.append(
-                f"{req.id}: parent_id '{req.parent_id}' existiert nicht in specs/hlr.yaml"
+                f"{req.id}: parent_id '{req.parent_id}' not found in specs/hlr.yaml"
             )
         else:
             covered_hlrs.add(req.parent_id)
 
     if req_file.requirements:
-        uncovered = sorted(hlr_ids - covered_hlrs)
-        for missing in uncovered:
+        for missing in sorted(hlr_ids - covered_hlrs):
             report.errors.append(
-                f"{missing} hat keine abgeleitete Anforderung in requirements.yaml"
+                f"{missing} has no derived requirement in specs/requirements.yaml"
             )
 
         spec_text = spec_md_path.read_text(encoding="utf-8")
         for req_id in sorted(req_ids):
             if req_id not in spec_text:
-                report.errors.append(f"{req_id} wird in specs/spec.md nicht referenziert")
+                report.errors.append(f"{req_id} is not referenced in specs/spec.md")
 
-    # Glossar: verbotene Aliase in specs/ aufspüren
     forbidden = [
         (term.term, alias)
         for term in glossary.terms
@@ -194,58 +221,55 @@ def validate_specs(repo_root: Path, report: ValidationReport) -> None:
                 pattern = re.compile(rf"\b{re.escape(alias)}\b", re.IGNORECASE)
                 if pattern.search(content):
                     report.errors.append(
-                        f"Verbotener Glossar-Alias '{alias}' in {scan_file.name} "
-                        f"(nutze '{canonical}')"
+                        f"Forbidden glossary alias '{alias}' in {scan_file.name} "
+                        f"(use '{canonical}')"
                     )
 
-    # ADRs prüfen
-    adr_dir = specs_dir / "adr"
-    for adr_file in sorted(adr_dir.glob("[0-9][0-9][0-9][0-9]-*.md")):
+    for adr_file in sorted((specs_dir / "adr").glob("[0-9][0-9][0-9][0-9]-*.md")):
         _check_line_limit(adr_file, budgets.line_limits.adr_md, report)
         try:
             fm, _ = parse_yaml_frontmatter(adr_file)
             AdrFrontmatter.model_validate(fm)
         except Exception as exc:
-            report.errors.append(f"ADR ungültig ({adr_file.name}): {exc}")
+            report.errors.append(f"Invalid ADR ({adr_file.name}): {exc}")
 
-    # Baseline-Lock prüfen (falls eingefroren)
     lock_path = specs_dir / "baseline.lock.json"
     if lock_path.is_file():
         report.checked_files += 1
         try:
             lock = BaselineLock.model_validate(json.loads(lock_path.read_text(encoding="utf-8")))
         except Exception as exc:
-            report.errors.append(f"baseline.lock.json ungültig: {exc}")
+            report.errors.append(f"Invalid baseline.lock.json: {exc}")
             return
         for rel_path, expected_hash in lock.files.items():
             target = repo_root / rel_path
             if not target.is_file():
-                report.errors.append(f"Gesperrte Baseline-Datei fehlt: {rel_path}")
+                report.errors.append(f"Locked baseline file missing: {rel_path}")
             elif sha256_file(target) != expected_hash:
                 report.errors.append(
-                    f"Gesperrte Baseline-Datei verändert: {rel_path} (SHA256-Abweichung)"
+                    f"Locked baseline file modified: {rel_path} (SHA-256 mismatch)"
                 )
 
 
 def validate_registries(repo_root: Path, report: ValidationReport) -> None:
-    ec_path = repo_root / "factory/registry/error-classes.yaml"
-    exp_path = repo_root / "factory/registry/experiments.yaml"
     for path, model_cls in (
-        (ec_path, ErrorClassesRegistry),
-        (exp_path, ExperimentsRegistry),
+        (repo_root / "factory/registry/error-classes.yaml", ErrorClassesRegistry),
+        (repo_root / "factory/registry/experiments.yaml", ExperimentsRegistry),
     ):
         if not path.is_file():
-            report.errors.append(f"Registry fehlt: {path}")
+            report.errors.append(f"Registry missing: {path}")
             continue
         report.checked_files += 1
         try:
             model_cls.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
         except Exception as exc:
-            report.errors.append(f"Registry ungültig ({path.name}): {exc}")
+            report.errors.append(f"Invalid registry ({path.name}): {exc}")
 
 
 def validate_repo(repo_root: Path) -> ValidationReport:
     report = ValidationReport()
+    validate_filenames(repo_root, report)
+    validate_prose_hygiene(repo_root, report)
     validate_agents_and_budgets(repo_root, report)
     validate_specs(repo_root, report)
     validate_registries(repo_root, report)
@@ -266,19 +290,18 @@ def validate_changed_paths(
     role: str,
     changed_files: list[str],
 ) -> list[str]:
-    """Prüft, ob eine Rolle nur ihre erlaubten Schreibpfade verändert hat."""
     if role == "human":
         return []
     cards = load_role_cards(repo_root)
     if role not in cards:
-        return [f"Unbekannte Rolle: {role}"]
+        return [f"Unknown role: {role}"]
     allowed_rw = cards[role].mount_rw
     violations: list[str] = []
     for rel in changed_files:
         if not is_path_allowed_for_role(rel, allowed_rw):
             violations.append(
-                f"Pfadschutz verletzt: Rolle '{role}' darf '{rel}' nicht ändern "
-                f"(erlaubt: {allowed_rw or 'keine'})"
+                f"Path guard violated: role '{role}' cannot modify '{rel}' "
+                f"(allowed: {allowed_rw or 'none'})"
             )
     return violations
 
@@ -291,6 +314,6 @@ def validate_git_diff(repo_root: Path, role: str, base: str, head: str) -> list[
         check=False,
     )
     if proc.returncode != 0:
-        return [f"git diff fehlgeschlagen: {proc.stderr.strip()}"]
+        return [f"git diff failed: {proc.stderr.strip()}"]
     changed = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
     return validate_changed_paths(repo_root, role, changed)

@@ -5,14 +5,14 @@ description: >-
   orphan branch solely from specs/ without viewing product or component tests.
 ---
 
-# Skill: Gesperrte Abnahmetests (Holdout) schreiben
+# Skill: Write Locked Holdout Acceptance Tests
 
-## Eingang (strikt isoliert)
-- Ausschließlich `specs/` (`:ro`) und `holdout/` (`:rw` auf Orphan-Branch `holdout/main`).
-- Weder `product/` noch `tests/component/` sind sichtbar.
+## Input (strictly isolated)
+- Only `specs/` (`:ro`) and `holdout/` (`:rw` on orphan branch `holdout/main`).
+- Neither `product/` nor `tests/component/` is visible.
 
-## Regeln
-1. Teste ausschließlich über die öffentliche Benutzerschnittstelle (CLI/API/Dateien) aus Nutzersicht.
-2. Leite mindestens 30 % der Szenarien **direkt aus `specs/hlr.yaml`** ab (unabhängig von Detail-Formulierungen in `requirements.yaml`).
-3. Pflege `holdout/manifest.yaml` exakt mit `test_id`, `req_ids`, `hlr_only: true|false` und `description`.
-4. Schreibe präzise, aussagekräftige Fehlerbeschreibungen des *beobachteten Verhaltens* (diese werden am Ausgangstor gefiltert zurückgemeldet, ohne Testcode preiszugeben).
+## Rules
+1. Exercise only the public user interface (CLI, API, or files) from an end-user view.
+2. Derive at least 30% of scenarios directly from `specs/hlr.yaml` alone, independent of `requirements.yaml` wording.
+3. Keep `holdout/manifest.yaml` exact with `test_id`, `req_ids`, `hlr_only: true|false`, and `description`.
+4. Emit clear, single-line observed-behavior failure messages. Exit Gate returns only that line, never holdout source code.

@@ -1,6 +1,6 @@
 ---
 role: specifier
-trigger: Grilling mit Mensch gestartet
+trigger: Grilling session started with human operator
 mount_ro: [specs/hlr.yaml, specs/baseline.lock.json]
 mount_rw: [specs/glossary.yaml, specs/adr, specs/spec.md]
 hidden: [product, tests/component, holdout]
@@ -8,8 +8,8 @@ network: llm-only
 skills: [grill-me, write-adr, write-spec]
 ---
 
-# Rolle: Spezifizierer
+# Role: Specifier
 
-- **Zweck:** Entscheidungsbaum im Dialog mit dem Menschen klären; Glossar, ADRs und `specs/spec.md` erstellen.
-- **Ergebnis:** Vollständiges `specs/glossary.yaml`, angenommene ADRs in `specs/adr/` und widerspruchsfreie `specs/spec.md` ohne offene Fragen.
-- **Verboten:** Ohne menschliche Antwort entscheiden; bestehende `accepted`-ADRs ändern; `specs/hlr.yaml` ändern.
+- **Purpose:** Resolve every branch of the design tree with the human. Maintain glossary, ADRs, and `specs/spec.md`.
+- **Output:** Complete `specs/glossary.yaml`, accepted ADRs in `specs/adr/`, and conflict-free `specs/spec.md` with no open questions.
+- **Forbidden:** Decide without human answers; edit accepted ADRs; edit `specs/hlr.yaml`.

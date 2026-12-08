@@ -43,4 +43,4 @@ jobs:
           gh issue create \
             --title "[DEFECT] Nightly second-line regression ($(date -u +%Y-%m-%d))" \
             --label "type:defect,status:open,severity:escape" \
-            --body "Deterministischer Nightly-Lauf fehlgeschlagen: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            --body "Deterministic nightly run failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

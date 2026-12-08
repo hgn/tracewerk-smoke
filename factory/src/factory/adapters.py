@@ -1,5 +1,3 @@
-"""Schlanke AgentAdapter-Abstraktion: agy (Standard) + optional claude / codex."""
-
 from __future__ import annotations
 
 import json
@@ -29,7 +27,7 @@ class AgentAdapter(Protocol):
 def _extract_json_payload(raw_stdout: str) -> dict[str, object]:
     text = raw_stdout.strip()
     if not text:
-        msg = "Leere Agenten-Ausgabe."
+        msg = "Empty agent output."
         raise ValueError(msg)
     try:
         parsed = json.loads(text)
@@ -37,7 +35,7 @@ def _extract_json_payload(raw_stdout: str) -> dict[str, object]:
         start = text.find("{")
         end = text.rfind("}")
         if start == -1 or end == -1 or end <= start:
-            msg = f"Kein gültiges JSON in Agenten-Ausgabe: {text[:200]}"
+            msg = f"No valid JSON in agent output: {text[:200]}"
             raise ValueError(msg) from None
         parsed = json.loads(text[start : end + 1])
 
@@ -48,7 +46,7 @@ def _extract_json_payload(raw_stdout: str) -> dict[str, object]:
         if isinstance(inner, dict):
             return dict(inner)
     if not isinstance(parsed, dict):
-        msg = "Agenten-Ausgabe muss ein JSON-Objekt sein."
+        msg = "Agent output must be a JSON object."
         raise ValueError(msg)
     return dict(parsed)
 
@@ -125,6 +123,6 @@ def get_adapter(adapter_name: str) -> AgentAdapter:
         "codex": CodexAdapter(),
     }
     if adapter_name not in adapters:
-        msg = f"Unbekannter Agent-Adapter: {adapter_name}"
+        msg = f"Unknown agent adapter: {adapter_name}"
         raise ValueError(msg)
     return adapters[adapter_name]

@@ -1,4 +1,4 @@
-# Harte Schutz- und Anti-Rot-Grenzen der Fabrik.
+# Hard execution, container, and anti-rot limits.
 
 [loop]
 max_strikes_same_finding = 3

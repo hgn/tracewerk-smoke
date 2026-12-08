@@ -1,5 +1,3 @@
-"""Tests für die deterministische Factory-Engine."""
-
 from __future__ import annotations
 
 import shutil
@@ -29,7 +27,7 @@ def repo_root() -> Path:
 
 def test_repo_validates_cleanly(repo_root: Path) -> None:
     report = validate_repo(repo_root)
-    assert report.ok, f"Validierungsfehler: {report.errors}"
+    assert report.ok, f"Validation errors: {report.errors}"
     assert report.checked_files > 10
 
 
@@ -79,7 +77,6 @@ def test_podman_staging_forbids_secrets_and_protects_paths(repo_root: Path) -> N
                     extra_env={secret_key: "leak"},
                 )
 
-        # Manipulation außerhalb erlaubter Pfade wird geblockt
         violations = validate_changed_paths(repo_root, "implementer", ["specs/hlr.yaml"])
         assert len(violations) == 1
         assert validate_changed_paths(repo_root, "implementer", ["product/foo.py"]) == []
@@ -112,10 +109,10 @@ def test_apply_verified_changes_only_touches_product(repo_root: Path, tmp_path: 
 
 def test_open_questions_detection(tmp_path: Path) -> None:
     spec = tmp_path / "spec.md"
-    spec.write_text("# Spec\n\n## Offene Fragen\nKeine.\n", encoding="utf-8")
+    spec.write_text("# Spec\n\n## Open Questions\nNone.\n", encoding="utf-8")
     assert not has_open_questions(spec)
 
-    spec.write_text("# Spec\n\n## Offene Fragen\n- Welches Format?\n", encoding="utf-8")
+    spec.write_text("# Spec\n\n## Open Questions\n- Which format?\n", encoding="utf-8")
     assert has_open_questions(spec)
 
 
@@ -133,4 +130,4 @@ def test_loop_dependency_and_strikes() -> None:
 def test_selftest_host_mode_passes(repo_root: Path) -> None:
     checks = run_selftest(repo_root, allow_no_podman=True)
     failures = [c for c in checks if c.status == "FAIL"]
-    assert not failures, f"Selftest fehlgeschlagen: {failures}"
+    assert not failures, f"Selftest failed: {failures}"

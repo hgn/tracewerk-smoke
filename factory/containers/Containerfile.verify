@@ -1,4 +1,4 @@
-# Deterministisches Prüf-Image ohne KI (läuft am Ausgangstor mit --network=none).
+# Deterministic verification image without AI (runs at Exit Gate with --network=none).
 FROM debian:bookworm-slim
 
 ENV DEBIAN_FRONTEND=noninteractive \

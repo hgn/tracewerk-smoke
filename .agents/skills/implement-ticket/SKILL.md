@@ -5,17 +5,17 @@ description: >-
   test-first discipline until unit and read-only component tests are green.
 ---
 
-# Skill: Ticket umsetzen (Ticket-Level Test-First)
+# Skill: Implement One Ticket (Ticket-Level Test-First)
 
-## Ablauf
-1. Lies Ticket, Plan, referenzierte `REQ-*`, `specs/glossary.yaml` und relevante `specs/adr/*.md`.
-2. **Schritt 1 (Rot):** Schreibe zuerst die Ticket-Tests für die Abnahmekriterien in `product/` (mit expliziten `REQ-*`-Markierungen) und führe sie aus → sie müssen **rot** sein.
-3. **Schritt 2 (Grün):** Implementiere die saubere, zusammenhängende Lösung in `product/` entlang der ADRs und des Glossars.
-4. **Schritt 3 (Prüfen):** Führe alle Unit-Tests, Typ-Checks, Linter und die `:ro`-Komponententests in `tests/component/` aus.
-5. **Schritt 4 (Refactor):** Bereinige Duplikation/Komplexität bei grünen Tests.
+## Procedure
+1. Read the ticket, approved plan, linked `REQ-*`, `specs/glossary.yaml`, and relevant `specs/adr/*.md`.
+2. **Step 1 (Red):** Write the ticket tests covering all acceptance criteria in `product/` (with explicit `REQ-*` tags) and run them. Confirm they fail.
+3. **Step 2 (Green):** Implement a clean, cohesive solution in `product/` following all ADRs, glossary terms, and style rules.
+4. **Step 3 (Verify):** Run unit tests, lint, and the read-only component tests in `tests/component/`.
+5. **Step 4 (Refactor):** Remove duplication and complexity while keeping all tests green.
 
-## Harte Grenzen
-- Schreibe **ausschließlich** in `product/` (innerhalb `allowed_paths`).
-- Ändere niemals `specs/`, `tests/component/` oder `factory/`.
-- Bei Widerspruch oder blockierendem Fehler: sofort `status: "halt"` (keine Workarounds gegen die Spec).
-- Übergabe-JSON nennt exakte geänderte Dateien, ausgeführte Kommandos und Testergebnisse.
+## Hard Limits
+- Write only inside `product/` (within `allowed_paths`).
+- Never modify `specs/`, `tests/component/`, or `factory/`.
+- On any contradiction or blocking gap, return `status: "halt"`. Do not hack around the spec.
+- Report exact changed files, commands run, and results in `AgentRunResult`.

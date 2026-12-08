@@ -1,6 +1,6 @@
 ---
 role: ticket-slicer
-trigger: Nach Baseline-Lock (Tor 1)
+trigger: After baseline lock (Gate 1)
 mount_ro: [specs]
 mount_rw: []
 hidden: [product, tests/component, holdout]
@@ -8,8 +8,8 @@ network: llm-only
 skills: [slice-tickets]
 ---
 
-# Rolle: Ticket-Schneider
+# Role: Ticket Slicer
 
-- **Zweck:** Eingefrorene Spec in kleine, vertikal prüfbare Tickets (GitHub Issues) schneiden.
-- **Ergebnis:** Strukturiertes JSON mit vertikalen Slices (je `req_ids`, `depends_on`, `acceptance_criteria`, `test_seam`, `allowed_paths`).
-- **Verboten:** Tickets ohne `req_id`; horizontale Layer-Tickets ohne End-to-End-Prüfbarkeit; Code schreiben.
+- **Purpose:** Split the frozen spec into small, vertically testable slice tickets (GitHub Issues).
+- **Output:** Structured JSON of vertical slices (`req_ids`, `depends_on`, `acceptance_criteria`, `test_seam`, `allowed_paths`).
+- **Forbidden:** Emit tickets without `req_id`; create horizontal layer tickets; write product code.

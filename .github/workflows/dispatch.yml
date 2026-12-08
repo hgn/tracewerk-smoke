@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       role:
-        description: "Rolle aus .agents/roles/ (z. B. implementer, reviewer, role-auditor)"
+        description: "Role from .agents/roles/ (e.g. implementer, reviewer, role-auditor)"
         required: true
         type: string
       issue:
-        description: "GitHub Issue-Nummer (optional)"
+        description: "GitHub issue number (optional)"
         required: false
         type: string
   issues:

@@ -5,24 +5,24 @@ description: >-
   user flows, requirement IDs, ADRs, and test seams.
 ---
 
-# Skill: Spezifikation schreiben
+# Skill: Write Specification
 
-## Eingang
+## Inputs
 - `specs/hlr.yaml`, `specs/requirements.yaml`, `specs/glossary.yaml`, `specs/adr/*.md`.
 
-## Pflicht-Abschnitte in `specs/spec.md`
-1. **Problem & Ziel** (max. 10 Zeilen)
-2. **Abläufe aus Nutzersicht** (nummeriert, jeder Ablauf nennt seine `REQ-NNNN`-IDs)
-3. **Schnittstellen & Datenverträge** (exakte Formate, Fehlercodes, Randfälle)
-4. **Architekturbezug** (Verweis auf `ADR-NNNN`, keine Duplikation von ADR-Text)
-5. **Testnähte & Verifikationsplan** (Unit vs. Component vs. Holdout-Acceptance)
-6. **Nicht-Ziele** (explizite Ausschlüsse)
-7. **Offene Fragen** (muss vor Tor 2 / Ticket-Erstellung **leer** sein!)
+## Required Sections in `specs/spec.md`
+1. **Problem and Goal** (max 10 lines)
+2. **User Flows** (numbered; each flow names its `REQ-NNNN` IDs)
+3. **Interfaces and Data Contracts** (exact formats, error codes, edge cases)
+4. **Architecture References** (cite `ADR-NNNN`; do not duplicate ADR prose)
+5. **Test Seams and Verification Plan** (unit vs component vs holdout acceptance)
+6. **Non-Goals** (explicit exclusions)
+7. **Open Questions** (must be empty before Gate 1 and Gate 2)
 
-## Regeln
-- Ausschließlich Begriffe aus `specs/glossary.yaml`.
-- Jede `REQ-NNNN` aus `specs/requirements.yaml` muss in `specs/spec.md` referenziert sein.
-- Knapp und präzise — kein Marketingtext, keine Wiederholung von Code-Details.
+## Rules
+- Use only approved terms from `specs/glossary.yaml`.
+- Reference every `REQ-NNNN` from `specs/requirements.yaml`.
+- Keep prose concise and plain (~80% ASD-STE100).
 
-## Prüfung
-- `uv run --directory factory factory validate` muss grün sein.
+## Verification
+- Run `uv run --directory factory factory validate`.
