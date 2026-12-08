@@ -220,3 +220,44 @@ def podman_available() -> bool:
         return False
     proc = subprocess.run(["podman", "--version"], capture_output=True, text=True, check=False)
     return proc.returncode == 0
+
+
+def checkout_holdout_worktree(repo_root: Path) -> Path:
+    """Create a temporary worktree for orphan branch holdout/main."""
+    wt_dir = Path(tempfile.mkdtemp(prefix="factory-holdout-wt-"))
+    proc = subprocess.run(
+        ["git", "-C", str(repo_root), "worktree", "add", str(wt_dir), "holdout/main"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        shutil.rmtree(wt_dir, ignore_errors=True)
+        msg = f"Failed to create holdout/main worktree: {proc.stderr.strip()}"
+        raise RuntimeError(msg)
+    return wt_dir
+
+
+def cleanup_holdout_worktree(repo_root: Path, wt_dir: Path, *, commit_message: str | None) -> None:
+    try:
+        if commit_message is not None:
+            status = subprocess.run(
+                ["git", "-C", str(wt_dir), "status", "--porcelain"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if status.stdout.strip():
+                subprocess.run(["git", "-C", str(wt_dir), "add", "-A"], check=True)
+                subprocess.run(
+                    ["git", "-C", str(wt_dir), "commit", "-s", "-m", commit_message],
+                    check=True,
+                )
+    finally:
+        subprocess.run(
+            ["git", "-C", str(repo_root), "worktree", "remove", "--force", str(wt_dir)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        shutil.rmtree(wt_dir, ignore_errors=True)

@@ -8,6 +8,7 @@ import pytest
 from factory.adapters import InvocationSpec, get_adapter
 from factory.config import find_repo_root, load_role_cards, load_roles_config
 from factory.gates import has_open_questions
+from factory.github import create_slice_issues, validate_slices_dag
 from factory.loop import StrikeTracker, TicketNode, select_next_ticket
 from factory.models import RoleModelConfig
 from factory.podman import (
@@ -140,3 +141,29 @@ def test_selftest_host_mode_passes(repo_root: Path) -> None:
     checks = run_selftest(repo_root, allow_no_podman=True)
     failures = [c for c in checks if c.status == "FAIL"]
     assert not failures, f"Selftest failed: {failures}"
+
+
+def test_create_slice_issues_validates_dag_and_dry_run(repo_root: Path, tmp_path: Path) -> None:
+    valid_file = tmp_path / "slices.json"
+    valid_file.write_text(
+        '{"slices": ['
+        '{"slug": "tracer", "title": "Tracer bullet", "req_ids": ["REQ-0001"], '
+        '"depends_on": [], "acceptance_criteria": ["exits 0"], '
+        '"test_seam": "CLI", "allowed_paths": ["product/src"]},'
+        '{"slug": "next", "title": "Second slice", "req_ids": ["REQ-0002"], '
+        '"depends_on": ["tracer"], "acceptance_criteria": ["parses file"], '
+        '"test_seam": "CLI", "allowed_paths": ["product/src"]}'
+        "]}\n",
+        encoding="utf-8",
+    )
+    dry = create_slice_issues(repo_root, valid_file, "baseline-1", dry_run=True)
+    assert len(dry) == 2
+    assert "tracer" in dry[0]
+
+    cycle_errors = validate_slices_dag(
+        [
+            {"slug": "a", "depends_on": ["b"]},
+            {"slug": "b", "depends_on": ["a"]},
+        ]
+    )
+    assert any("Cycle" in err for err in cycle_errors)

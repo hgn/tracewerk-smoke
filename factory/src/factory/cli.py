@@ -9,12 +9,15 @@ from typing import Annotated
 import typer
 
 from factory.adapters import InvocationSpec, get_adapter
-from factory.config import find_repo_root, load_role_cards, load_roles_config
+from factory.config import find_repo_root, load_budgets_config, load_role_cards, load_roles_config
 from factory.gates import run_entry_gate, run_exit_gate, run_ticket_gate
-from factory.github import export_feature_snapshot, init_github_labels
+from factory.github import create_slice_issues, export_feature_snapshot, init_github_labels
+from factory.loop import StrikeTracker
 from factory.podman import (
     apply_verified_changes,
     build_podman_command,
+    checkout_holdout_worktree,
+    cleanup_holdout_worktree,
     podman_available,
     stage_workspace,
 )
@@ -198,27 +201,78 @@ def sync_snapshot(
     typer.echo(f"OK: exported {count} issues to {out_file}.")
 
 
-@app.command()
-def run(
-    role: Annotated[str, typer.Argument(help="Role name from .agents/roles/")],
-    prompt: Annotated[str, typer.Option("--prompt", help="Task prompt text")],
-    skill: Annotated[str | None, typer.Option("--skill", help="Optional active skill name")] = None,
-    issue: Annotated[str | None, typer.Option("--issue")] = None,
-    holdout_root: Annotated[Path | None, typer.Option("--holdout-root")] = None,
+@app.command("create-issues")
+def create_issues(
+    from_file: Annotated[Path, typer.Option("--from", help="Path to ticket-slicer JSON file")],
+    milestone: Annotated[str, typer.Option("--milestone", help="Target GitHub milestone")],
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
     repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
 ) -> None:
+    """Create vertical slice GitHub Issues from validated ticket-slicer JSON."""
+    try:
+        items = create_slice_issues(_root(repo_root), from_file, milestone, dry_run=dry_run)
+    except (ValueError, RuntimeError) as exc:
+        typer.echo(f"ERROR: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    for line in items:
+        typer.echo(line)
+
+
+@app.command()
+def grill(
+    dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
+    repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
+) -> None:
+    """Start an interactive agy specifier grilling session on specs/hlr.yaml."""
     root = _root(repo_root)
+    spec_cfg = load_roles_config(root).roles["specifier"]
+    starter_prompt = (
+        "Act as the `specifier` role (.agents/roles/specifier.md). "
+        "Read specs/hlr.yaml and existing files in specs/. "
+        "Run the `grill-me` skill: interview me one question at a time with your "
+        "recommended answer across all 9 design-tree branches. "
+        "Do not edit any file until I confirm shared understanding. "
+        "Then, in this same context, populate specs/glossary.yaml, specs/adr/, "
+        "specs/requirements.yaml (via `derive-requirements`), and specs/spec.md "
+        "(via `write-spec`), and run `uv run --directory factory factory validate`."
+    )
+    cmd = [
+        "agy",
+        "--model",
+        spec_cfg.model,
+        "--effort",
+        spec_cfg.effort,
+        "-i",
+        starter_prompt,
+    ]
+    if dry_run:
+        typer.echo("DRY-RUN: " + " ".join(cmd))
+        return
+    proc = subprocess.run(cmd, cwd=str(root), check=False)
+    if proc.returncode != 0:
+        raise typer.Exit(code=proc.returncode)
+
+
+def _execute_role(
+    root: Path,
+    role: str,
+    prompt: str,
+    *,
+    skill: str | None = None,
+    issue: str | None = None,
+    holdout_root: Path | None = None,
+    dry_run: bool = False,
+) -> tuple[dict[str, object], list[str]]:
     cards = load_role_cards(root)
     roles_cfg = load_roles_config(root)
     if role not in cards or role not in roles_cfg.roles:
-        typer.echo(f"ERROR: unknown role '{role}'.", err=True)
-        raise typer.Exit(code=1)
+        msg = f"unknown role '{role}'."
+        raise ValueError(msg)
 
     card = cards[role]
     if skill is not None and skill not in card.skills:
-        typer.echo(f"ERROR: skill '{skill}' is not assigned to role '{role}'.", err=True)
-        raise typer.Exit(code=1)
+        msg = f"skill '{skill}' is not assigned to role '{role}'."
+        raise ValueError(msg)
 
     schema_path: Path | None = None
     target_skills = [skill] if skill else list(card.skills)
@@ -244,29 +298,154 @@ def run(
         )
     )
 
-    staged = stage_workspace(root, card, holdout_root=holdout_root)
+    needs_holdout = any(
+        p == "holdout" or p.startswith("holdout/") for p in (*card.mount_ro, *card.mount_rw)
+    )
+    auto_wt: Path | None = None
+    effective_holdout = holdout_root
+    if needs_holdout and effective_holdout is None:
+        auto_wt = checkout_holdout_worktree(root)
+        effective_holdout = auto_wt
+
+    staged = stage_workspace(root, card, holdout_root=effective_holdout)
+    commit_msg: str | None = None
     try:
         pod_cmd = build_podman_command(root, card, staged, inner_cmd)
         if dry_run:
-            typer.echo("DRY-RUN: " + " ".join(pod_cmd))
-            return
+            return {"dry_run_command": " ".join(pod_cmd)}, []
         if not podman_available():
-            typer.echo("ERROR: podman is not installed locally.", err=True)
-            raise typer.Exit(code=1)
+            msg = "podman is not installed locally."
+            raise RuntimeError(msg)
         proc = subprocess.run(pod_cmd, capture_output=True, text=True, check=False)
         if proc.returncode != 0:
-            typer.echo(proc.stderr or proc.stdout, err=True)
-            raise typer.Exit(code=proc.returncode)
+            raise RuntimeError(proc.stderr or proc.stdout or f"exit code {proc.returncode}")
         result = adapter.parse_output(role, proc.stdout)
-        changed = apply_verified_changes(root, card, staged, holdout_root=holdout_root)
-        typer.echo(
-            json.dumps(
-                {"result": result.model_dump(mode="json"), "applied_files": changed},
-                indent=2,
-            )
-        )
+        changed = apply_verified_changes(root, card, staged, holdout_root=effective_holdout)
+        if auto_wt is not None and changed:
+            commit_msg = f"holdout: update acceptance tests via {role}"
+        return result.model_dump(mode="json"), changed
     finally:
         shutil.rmtree(staged.root, ignore_errors=True)
+        if auto_wt is not None:
+            cleanup_holdout_worktree(root, auto_wt, commit_message=commit_msg)
+
+
+@app.command()
+def run(
+    role: Annotated[str, typer.Argument(help="Role name from .agents/roles/")],
+    prompt: Annotated[str, typer.Option("--prompt", help="Task prompt text")],
+    skill: Annotated[str | None, typer.Option("--skill", help="Optional active skill name")] = None,
+    issue: Annotated[str | None, typer.Option("--issue")] = None,
+    holdout_root: Annotated[Path | None, typer.Option("--holdout-root")] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
+    repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
+) -> None:
+    root = _root(repo_root)
+    try:
+        payload, changed = _execute_role(
+            root,
+            role,
+            prompt,
+            skill=skill,
+            issue=issue,
+            holdout_root=holdout_root,
+            dry_run=dry_run,
+        )
+    except (ValueError, RuntimeError, PermissionError) as exc:
+        typer.echo(f"ERROR: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    if dry_run:
+        typer.echo(f"DRY-RUN: {payload['dry_run_command']}")
+        return
+    typer.echo(json.dumps({"result": payload, "applied_files": changed}, indent=2))
+
+
+@app.command()
+def ticket(
+    issue: Annotated[str, typer.Option("--issue", help="GitHub issue number (e.g. 12)")],
+    dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
+    repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
+) -> None:
+    """Run one vertical slice through planner -> implementer -> reviewer with 3-strikes HALT."""
+    root = _root(repo_root)
+    gate = run_ticket_gate(root)
+    if not gate.ok and not dry_run:
+        for msg in gate.messages:
+            typer.echo(f"ERROR: {msg}", err=True)
+        raise typer.Exit(code=1)
+
+    max_strikes = load_budgets_config(root).loop.max_strikes_same_finding
+    tracker = StrikeTracker(max_strikes=max_strikes)
+
+    plan_payload, _ = _execute_role(
+        root,
+        "planner",
+        f"Research codebase and produce a minimal test-first plan for GitHub issue #{issue}.",
+        skill="plan-ticket",
+        issue=issue,
+        dry_run=dry_run,
+    )
+    if dry_run:
+        impl_payload, _ = _execute_role(
+            root,
+            "implementer",
+            f"Implement issue #{issue} strictly from the approved plan (ticket-level test-first).",
+            issue=issue,
+            dry_run=True,
+        )
+        rev_payload, _ = _execute_role(
+            root,
+            "reviewer",
+            f"Run two-stage review-pr for issue #{issue}.",
+            skill="review-pr",
+            issue=issue,
+            dry_run=True,
+        )
+        typer.echo(f"[1/3 planner]     {plan_payload['dry_run_command']}")
+        typer.echo(f"[2/3 implementer] {impl_payload['dry_run_command']}")
+        typer.echo(f"[3/3 reviewer]    {rev_payload['dry_run_command']}")
+        return
+
+    if plan_payload.get("status") == "halt":
+        typer.echo(f"HALT in planner: {plan_payload.get('summary')}", err=True)
+        raise typer.Exit(code=2)
+
+    feedback = ""
+    for attempt in range(1, max_strikes + 1):
+        impl_prompt = (
+            f"Implement issue #{issue} from this plan:\n{json.dumps(plan_payload)}"
+            + (f"\n\nFix these reviewer findings:\n{feedback}" if feedback else "")
+        )
+        impl_payload, changed = _execute_role(
+            root, "implementer", impl_prompt, issue=issue
+        )
+        if impl_payload.get("status") == "halt":
+            typer.echo(f"HALT in implementer: {impl_payload.get('summary')}", err=True)
+            raise typer.Exit(code=2)
+
+        rev_payload, _ = _execute_role(
+            root,
+            "reviewer",
+            f"Review changes ({', '.join(changed)}) for issue #{issue} against specs and DoD.",
+            skill="review-pr",
+            issue=issue,
+        )
+        if rev_payload.get("status") == "ok":
+            typer.echo(f"OK: issue #{issue} approved by reviewer on attempt {attempt}.")
+            return
+
+        summary = str(rev_payload.get("summary", "review failed"))
+        strikes, should_halt = tracker.record(f"GH-{issue}", summary)
+        if should_halt:
+            typer.echo(
+                f"HALT: issue #{issue} hit {strikes} identical findings ({summary}).",
+                err=True,
+            )
+            raise typer.Exit(code=2)
+        feedback = json.dumps(rev_payload.get("findings", []))
+
+    typer.echo(f"HALT: issue #{issue} exceeded max attempts ({max_strikes}).", err=True)
+    raise typer.Exit(code=2)
 
 
 @app.command()

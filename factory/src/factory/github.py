@@ -90,3 +90,100 @@ def export_feature_snapshot(repo_root: Path, milestone: str, out_file: Path) -> 
     out_file.parent.mkdir(parents=True, exist_ok=True)
     out_file.write_text(json.dumps(snapshot, indent=2) + "\n", encoding="utf-8")
     return len(snapshot)
+
+
+def validate_slices_dag(slices: list[dict[str, Any]]) -> list[str]:
+    """Return error list if slices contain unknown dependencies or cycles."""
+    slugs = {str(s["slug"]) for s in slices}
+    errors: list[str] = []
+    graph: dict[str, list[str]] = {}
+    for item in slices:
+        slug = str(item["slug"])
+        deps = [str(d) for d in item.get("depends_on", [])]
+        for dep in deps:
+            if dep not in slugs:
+                errors.append(f"Slice '{slug}' depends on unknown slice '{dep}'.")
+        graph[slug] = [d for d in deps if d in slugs]
+
+    visiting: set[str] = set()
+    visited: set[str] = set()
+
+    def dfs(node: str) -> bool:
+        if node in visiting:
+            return True
+        if node in visited:
+            return False
+        visiting.add(node)
+        for dep in graph.get(node, []):
+            if dfs(dep):
+                return True
+        visiting.remove(node)
+        visited.add(node)
+        return False
+
+    for slug in sorted(graph):
+        if dfs(slug):
+            errors.append(f"Cycle detected in slice dependencies involving '{slug}'.")
+            break
+    return errors
+
+
+def format_slice_issue_body(slice_item: dict[str, Any]) -> str:
+    req_ids = ", ".join(str(r) for r in slice_item.get("req_ids", []))
+    deps = ", ".join(str(d) for d in slice_item.get("depends_on", [])) or "none"
+    paths = ", ".join(str(p) for p in slice_item.get("allowed_paths", []))
+    criteria = "\n".join(f"- [ ] {c}" for c in slice_item.get("acceptance_criteria", []))
+    seam = str(slice_item.get("test_seam", ""))
+    return (
+        f"### Requirement IDs\n{req_ids}\n\n"
+        f"### Dependencies\n{deps}\n\n"
+        f"### Allowed Write Paths\n{paths}\n\n"
+        f"### Acceptance Criteria\n{criteria}\n\n"
+        f"### Test Seam\n{seam}\n"
+    )
+
+
+def create_slice_issues(
+    repo_root: Path,
+    slices_file: Path,
+    milestone: str,
+    *,
+    dry_run: bool = False,
+) -> list[str]:
+    raw = json.loads(slices_file.read_text(encoding="utf-8"))
+    slices_raw = raw.get("slices", raw) if isinstance(raw, dict) else raw
+    if not isinstance(slices_raw, list) or not slices_raw:
+        msg = f"{slices_file}: expected a non-empty 'slices' list."
+        raise ValueError(msg)
+
+    dag_errors = validate_slices_dag(slices_raw)
+    if dag_errors:
+        raise ValueError("\n".join(dag_errors))
+
+    created: list[str] = []
+    for item in slices_raw:
+        title = f"[SLICE] {item['title']}"
+        body = format_slice_issue_body(item)
+        if dry_run:
+            created.append(f"DRY-RUN: would create '{title}' ({item['slug']}) in {milestone}")
+            continue
+        res = _run_gh(
+            [
+                "issue",
+                "create",
+                "--title",
+                title,
+                "--label",
+                "type:slice,status:open",
+                "--milestone",
+                milestone,
+                "--body",
+                body,
+            ],
+            cwd=repo_root,
+        )
+        if not res.ok:
+            msg = f"Failed to create issue '{title}': {res.stderr.strip()}"
+            raise RuntimeError(msg)
+        created.append(res.stdout.strip())
+    return created
