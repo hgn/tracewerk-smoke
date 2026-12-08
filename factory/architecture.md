@@ -43,7 +43,8 @@ Hard rule: **Author != Verifier != Merger**, and **builder model family != verif
 
 ### Human Operator
 
-**Owner:** Human (single operator today; boundaries scale to a team) · **Skills:** None (human judgment)
+**Owner:** Human (single operator today; boundaries scale to a team) \
+**Skills:** None (human judgment)
 
 Owns product intent, settles design trade-offs, resolves spec conflicts, and signs off high-leverage gates. Writes `specs/hlr.yaml`, answers grilling questions, freezes baselines at Gate 1, approves releases at Gate 4, and resolves `gate:halt` or `type:clarification` escalations.
 
@@ -54,7 +55,8 @@ Owns product intent, settles design trade-offs, resolves spec conflicts, and sig
 
 ### Coordinator, Gates, and Second-Line CI
 
-**Owner:** Deterministic software (`factory` Python CLI + GitHub Actions, no AI) · **Skills:** None (pure code)
+**Owner:** Deterministic software (`factory` Python CLI + GitHub Actions, no AI) \
+**Skills:** None (pure code)
 
 Guarantees isolation, repeatability, path guards, and metric floors without trusting any LLM. Stages `.git`-free workspaces, runs hardened Podman containers, verifies diffs, locks baselines with SHA-256, runs all CI workflows, enforces 3-strikes HALT, and triggers auto-merge.
 
@@ -65,7 +67,8 @@ Guarantees isolation, repeatability, path guards, and metric floors without trus
 
 ### Specifier (`specifier`)
 
-**Owner:** Agent (`agy` / `gemini-4-neon-xhigh`, Model Family A) · **Skills:** `grill-me`, `write-adr`, `derive-requirements`, `write-spec`
+**Owner:** Agent (`agy` / `gemini-4-neon-xhigh`, Model Family A) \
+**Skills:** `grill-me`, `write-adr`, `derive-requirements`, `write-spec`
 
 Turns high-level human intent into a complete, unambiguous, testable specification. Interviews the human branch-by-branch in one continuous context, then writes the glossary, ADRs, derived atomic requirements, and `specs/spec.md`.
 
@@ -77,7 +80,8 @@ Turns high-level human intent into a complete, unambiguous, testable specificati
 
 ### Spec Auditor (`spec-auditor`)
 
-**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `high`, Model Family B) · **Skills:** `review-hlr`, `consistency-check`
+**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `high`, Model Family B) \
+**Skills:** `review-hlr`, `consistency-check`
 
 Catches contradictions, missing non-goals, and untestable wording before baseline freeze. Audits `specs/hlr.yaml` before grilling and cross-checks all `specs/` files before Gate 1 using a second model family.
 
@@ -88,7 +92,8 @@ Catches contradictions, missing non-goals, and untestable wording before baselin
 
 ### Ticket Slicer (`ticket-slicer`)
 
-**Owner:** Agent (`agy` / `gemini-4-hydrogen-high`, Model Family A) · **Skills:** `slice-tickets`
+**Owner:** Agent (`agy` / `gemini-4-hydrogen-high`, Model Family A) \
+**Skills:** `slice-tickets`
 
 Breaks a frozen baseline into small, vertical, independently testable GitHub tickets. Cuts the first slice as an end-to-end tracer bullet and emits an acyclic dependency graph (DAG) with tight `allowed_paths`.
 
@@ -99,7 +104,8 @@ Breaks a frozen baseline into small, vertical, independently testable GitHub tic
 
 ### Planner (`planner`)
 
-**Owner:** Agent (`agy` / `gemini-4-neon-high`, Model Family A) · **Skills:** `research-codebase`, `plan-ticket`
+**Owner:** Agent (`agy` / `gemini-4-neon-high`, Model Family A) \
+**Skills:** `research-codebase`, `plan-ticket`
 
 Prepares a minimal, file-exact test-first plan for one ticket in a fresh context. First compacts relevant code paths and invariants from `product/`, then specifies exact `red` ticket tests, target edits, and verification commands.
 
@@ -110,9 +116,13 @@ Prepares a minimal, file-exact test-first plan for one ticket in a fresh context
 
 ### Implementer (`implementer`)
 
-**Owner:** Agent (`agy` / `gemini-4-hydrogen-high`, Model Family A) · **Skills:** `implement-ticket`, `systematic-debugging`, `verification-before-completion`
+**Owner:** Agent (`agy` / `gemini-4-hydrogen-high`, Model Family A) \
+**Skills:** `implement-ticket`, `systematic-debugging`, `verification-before-completion`
 
 Delivers one vertical slice inside `product/` using ticket-level test-first discipline. Writes failing ticket tests first, builds the implementation, uses systematic root-cause debugging on failure, and proves fresh green results before handoff.
+
+> [!TIP]
+> **Language and domain skills:** The factory core stays language-agnostic until Baseline 1 ADRs pick the product tech stack. Once the stack and domain formats are settled (for example, Rust, Go, TypeScript, UI, or ReqIF), add dedicated language and domain skills under `.agents/skills/` and list them in `.agents/roles/implementer.md` (and `reviewer.md`). `factory` then stages them automatically into the container.
 
 | Path | Access | Why |
 | --- | --- | --- |
@@ -122,7 +132,8 @@ Delivers one vertical slice inside `product/` using ticket-level test-first disc
 
 ### PR Reviewer (`reviewer`)
 
-**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `medium`, Model Family B) · **Skills:** `review-pr`
+**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `medium`, Model Family B) \
+**Skills:** `review-pr`
 
 Independently gates every pull request before auto-merge so spec drift and weak tests never reach `main`. Runs a strict two-stage review (Stage 1 spec compliance, Stage 2 code and test quality) and emits structured approval or exact file/line findings.
 
@@ -133,7 +144,8 @@ Independently gates every pull request before auto-merge so spec drift and weak 
 
 ### Component Test Author (`component-test-author`)
 
-**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `high`, Model Family B) · **Skills:** `write-component-tests`, `verification-before-completion`
+**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `high`, Model Family B) \
+**Skills:** `write-component-tests`, `verification-before-completion`
 
 Builds independent black-box component tests that implementers execute but cannot modify. Writes interface tests covering happy paths, boundaries, error exit codes, and determinism, tagged with exact `REQ-IDs`.
 
@@ -145,7 +157,8 @@ Builds independent black-box component tests that implementers execute but canno
 
 ### Holdout Test Author (`holdout-test-author`)
 
-**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `high`, Model Family B) · **Skills:** `write-holdout-tests`, `verification-before-completion`
+**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `high`, Model Family B) \
+**Skills:** `write-holdout-tests`, `verification-before-completion`
 
 Builds locked end-to-end acceptance tests that serve as the final check at Exit Gate. Derives at least 30% of scenarios strictly from `specs/hlr.yaml` alone and maintains `holdout/manifest.yaml`.
 
@@ -157,7 +170,8 @@ Builds locked end-to-end acceptance tests that serve as the final check at Exit 
 
 ### Defect Analyst (`defect-analyst`)
 
-**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `medium`, Model Family B) · **Skills:** `triage-defect`, `escape-analysis`, `rule-hygiene`
+**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `medium`, Model Family B) \
+**Skills:** `triage-defect`, `escape-analysis`, `rule-hygiene`
 
 Ensures every post-integration bug triggers a double fix in both product and factory. Triages incoming defects (`duplicate`, `user-error`, `bugfix`, `req-change`), classifies the root escape cause, updates registries, and proposes deterministic guards or pruned rules.
 
@@ -169,7 +183,8 @@ Ensures every post-integration bug triggers a double fix in both product and fac
 
 ### Role Auditor (`role-auditor`)
 
-**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `medium`, Model Family B) · **Skills:** `role-audit`, `mutation-audit`, `rule-hygiene`
+**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `medium`, Model Family B) \
+**Skills:** `role-audit`, `mutation-audit`, `rule-hygiene`
 
 Prevents silent architectural, test, operational, and governance rot over years of maintenance. Emits at most 5 prioritized decisions across 5 perspectives and classifies surviving mutation-test mutants into real test gaps vs equivalent mutants.
 
@@ -180,7 +195,8 @@ Prevents silent architectural, test, operational, and governance rot over years 
 
 ### Exploratory QA (`exploratory-qa`, Optional)
 
-**Owner:** Agent (`agy` / `gemini-4-hydrogen-high`, Model Family A) · **Skills:** `exploratory-qa`
+**Owner:** Agent (`agy` / `gemini-4-hydrogen-high`, Model Family A) \
+**Skills:** `exploratory-qa`
 
 Catches real usability gaps and edge-case crashes on release candidates before users do. Exercises the built artifact like a hostile end user and files reproducible defect or enhancement reports.
 
