@@ -1,0 +1,103 @@
+# Zentrale Modell- und Adapter-Zuordnung je Rolle.
+# Unabhängigkeit (Author != Verifier) wird von `factory validate` hart geprüft.
+
+[independence]
+# Paare [autor, pruefer], die niemals dasselbe Modell (oder dieselbe Modellfamilie) nutzen dürfen.
+distinct_pairs = [
+  ["implementer", "reviewer"],
+  ["implementer", "component-test-author"],
+  ["implementer", "holdout-test-author"],
+  ["specifier", "consistency-checker"],
+  ["req-author", "consistency-checker"],
+]
+
+[roles.req-reviewer]
+adapter = "agy"
+model = "claude-opus-5-5-high"
+family = "claude"
+effort = "high"
+timeout_seconds = 300
+
+[roles.specifier]
+adapter = "agy"
+model = "gemini-4-neon-high"
+family = "gemini"
+effort = "high"
+timeout_seconds = 600
+
+[roles.req-author]
+adapter = "agy"
+model = "gemini-4-neon-high"
+family = "gemini"
+effort = "high"
+timeout_seconds = 600
+
+[roles.consistency-checker]
+adapter = "agy"
+model = "claude-opus-5-5-high"
+family = "claude"
+effort = "high"
+timeout_seconds = 600
+
+[roles.ticket-slicer]
+adapter = "agy"
+model = "gemini-4-neon-high"
+family = "gemini"
+effort = "high"
+timeout_seconds = 600
+
+[roles.planner]
+adapter = "agy"
+model = "gemini-4-neon-high"
+family = "gemini"
+effort = "high"
+timeout_seconds = 300
+
+[roles.implementer]
+adapter = "agy"
+model = "gemini-4-neon-high"
+family = "gemini"
+effort = "high"
+timeout_seconds = 900
+
+[roles.reviewer]
+adapter = "agy"
+model = "claude-opus-5-5-high"
+family = "claude"
+effort = "high"
+timeout_seconds = 450
+
+[roles.component-test-author]
+adapter = "agy"
+model = "claude-sonnet-5-5-high"
+family = "claude"
+effort = "high"
+timeout_seconds = 600
+
+[roles.holdout-test-author]
+adapter = "agy"
+model = "claude-opus-5-5-high"
+family = "claude"
+effort = "high"
+timeout_seconds = 600
+
+[roles.escape-analyst]
+adapter = "agy"
+model = "claude-opus-5-5-high"
+family = "claude"
+effort = "high"
+timeout_seconds = 450
+
+[roles.role-auditor]
+adapter = "agy"
+model = "claude-opus-5-5-high"
+family = "claude"
+effort = "high"
+timeout_seconds = 600
+
+[roles.exploratory-qa]
+adapter = "agy"
+model = "gemini-4-carbon-high"
+family = "gemini"
+effort = "medium"
+timeout_seconds = 600

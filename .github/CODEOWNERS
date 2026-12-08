@@ -1,0 +1,7 @@
+# Geschützte Vertrags-, Test- und Fabrik-Pfade: nur mit menschlicher Freigabe.
+/specs/              @hgn
+/tests/component/    @hgn
+/factory/            @hgn
+/.agents/            @hgn
+/.github/            @hgn
+/AGENTS.md           @hgn

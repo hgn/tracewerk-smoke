@@ -1,0 +1,40 @@
+name: Vertical Slice (Ticket)
+description: Durchgehend prüfbares Fähigkeitsstück mit Anforderungsbezug.
+title: "[SLICE] "
+labels: ["type:slice", "status:open"]
+body:
+  - type: input
+    id: req_ids
+    attributes:
+      label: Anforderungs-IDs (kommagetrennt, Pflicht)
+      placeholder: REQ-0001, REQ-0002
+    validations:
+      required: true
+  - type: input
+    id: depends_on
+    attributes:
+      label: Abhängigkeiten (Issue-Nummern oder 'none')
+      placeholder: "#12, #15 oder none"
+    validations:
+      required: true
+  - type: input
+    id: allowed_paths
+    attributes:
+      label: Erlaubte Schreibpfade (innerhalb product/)
+      placeholder: product/src/..., product/tests/...
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Messbare Abnahmekriterien (Test-First-Grundlage)
+      placeholder: "- [ ] Gegeben ..., wenn ..., dann ..."
+    validations:
+      required: true
+  - type: input
+    id: test_seam
+    attributes:
+      label: Testnaht (wie wird vertikal verifiziert?)
+      placeholder: CLI-Aufruf / Service-API / Dateiausgabe
+    validations:
+      required: true

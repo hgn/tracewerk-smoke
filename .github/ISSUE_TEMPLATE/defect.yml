@@ -1,0 +1,46 @@
+name: Defect / Kundenmeldung
+description: Fehler nach Integration oder Release – mit Pflicht-Escape-Analyse.
+title: "[DEFECT] "
+labels: ["type:defect", "status:open"]
+body:
+  - type: input
+    id: req_id
+    attributes:
+      label: Betroffene Anforderungs-ID (oder 'NEW-REQ')
+      placeholder: REQ-0001 oder NEW-REQ
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimale Reproduktion (exakte Schritte/Eingaben)
+    validations:
+      required: true
+  - type: textarea
+    id: observed_vs_expected
+    attributes:
+      label: Ist-Verhalten vs. Soll-Verhalten
+    validations:
+      required: true
+  - type: dropdown
+    id: escape_cause
+    attributes:
+      label: Escape-Analyse — Primärursache (vor Schließen Pflicht)
+      options:
+        - pending
+        - requirement
+        - test
+        - harness
+        - implementation
+    validations:
+      required: true
+  - type: input
+    id: error_class
+    attributes:
+      label: Fehlerklasse (EC-NNNN aus factory/registry/error-classes.yaml)
+      placeholder: EC-0001
+  - type: textarea
+    id: factory_fix
+    attributes:
+      label: Fabrik-Fix (wie verhindert die Fabrik diese Klasse künftig?)
+      placeholder: Neuer Validator / Komponententest / bereinigte Regel

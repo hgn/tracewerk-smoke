@@ -1,0 +1,28 @@
+name: Klärungsfrage / Widerspruch
+description: Eskalation eines Widerspruchs oder einer Lücke an den Menschen.
+title: "[CLARIFY] "
+labels: ["type:clarification", "gate:human-decision", "status:blocked"]
+body:
+  - type: input
+    id: references
+    attributes:
+      label: Betroffene Dokumente / IDs
+      placeholder: specs/hlr.yaml (HLR-0002), specs/adr/0001-....md
+    validations:
+      required: true
+  - type: textarea
+    id: conflict
+    attributes:
+      label: Exakter Widerspruch oder Unklarheit
+    validations:
+      required: true
+  - type: textarea
+    id: recommendation
+    attributes:
+      label: Vorschlag des Agenten
+    validations:
+      required: true
+  - type: textarea
+    id: decision
+    attributes:
+      label: Menschliche Entscheidung (vom Betreiber auszufüllen)

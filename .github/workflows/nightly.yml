@@ -1,0 +1,43 @@
+name: Nightly Second-Line Audit (No-AI)
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  nightly-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Sync factory dependencies
+        run: uv sync --directory factory --frozen || uv sync --directory factory
+
+      - name: Full deterministic validation & ratchet check
+        id: check
+        continue-on-error: true
+        run: |
+          uv run --directory factory factory validate --repo-root "$GITHUB_WORKSPACE"
+          uv run --directory factory pytest
+          uv run --directory factory factory ratchet check --repo-root "$GITHUB_WORKSPACE"
+
+      - name: Open regression defect issue on failure
+        if: steps.check.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue create \
+            --title "[DEFECT] Nightly second-line regression ($(date -u +%Y-%m-%d))" \
+            --label "type:defect,status:open,severity:escape" \
+            --body "Deterministischer Nightly-Lauf fehlgeschlagen: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

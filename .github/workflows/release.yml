@@ -1,0 +1,73 @@
+name: Exit Gate & Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      milestone:
+        description: "Baseline Milestone (z. B. baseline-1)"
+        required: true
+        type: string
+      release_tag:
+        description: "Release Tag (z. B. v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  issues: read
+
+jobs:
+  exit-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          path: main
+
+      - name: Checkout isolated holdout/main branch
+        uses: actions/checkout@v4
+        with:
+          ref: holdout/main
+          path: holdout
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Run Exit Gate (Validation + Holdout + Snapshot)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          uv sync --directory main/factory --frozen || uv sync --directory main/factory
+          uv run --directory main/factory factory gate exit \
+            --repo-root "$GITHUB_WORKSPACE/main" \
+            --holdout-root "$GITHUB_WORKSPACE/holdout" \
+            --milestone "${{ inputs.milestone }}" \
+            --out-dir "$GITHUB_WORKSPACE/evidence"
+
+      - name: Upload immutable evidence package
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-${{ inputs.release_tag }}
+          path: evidence/
+          retention-days: 90
+
+  publish-release:
+    needs: exit-gate
+    runs-on: ubuntu-latest
+    environment: release-approval
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: evidence-${{ inputs.release_tag }}
+          path: evidence/
+
+      - name: Create GitHub Release with evidence package
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ inputs.release_tag }}" evidence/* \
+            --repo "${{ github.repository }}" \
+            --title "Release ${{ inputs.release_tag }} (${{ inputs.milestone }})" \
+            --notes "Freigegeben nach grünem Exit Gate (inkl. Holdout & Ratchet)."

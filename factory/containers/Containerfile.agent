@@ -1,0 +1,23 @@
+# Gehärtetes Basis-Image für isolierte Agenten-Läufe (Rootless Podman).
+# Kein GitHub-Token, kein .git-Repo im Container; Host mountet nur freigegebene Pfade.
+FROM debian:bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    HOME=/home/agent
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates \
+      curl \
+      jq \
+      python3 \
+      python3-venv \
+      ripgrep \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 10001 --shell /bin/bash agent
+
+COPY --from=ghcr.io/astral-sh/uv:0.11.2 /uv /usr/local/bin/uv
+
+USER agent
+WORKDIR /workspace

@@ -1,0 +1,37 @@
+name: PR Governance Gate
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  governance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install factory engine
+        run: uv sync --directory factory --frozen || uv sync --directory factory
+
+      - name: Validate anti-rot, schemas, budgets & path guards
+        env:
+          PR_ROLE: ${{ contains(github.event.pull_request.labels.*.name, 'role:implementer') && 'implementer' || 'human' }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          uv run --directory factory factory validate --repo-root "$GITHUB_WORKSPACE"
+          uv run --directory factory factory validate-diff \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --role "$PR_ROLE" \
+            --base "$PR_BASE_SHA" \
+            --head "$PR_HEAD_SHA"

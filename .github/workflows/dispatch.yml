@@ -1,0 +1,34 @@
+name: Agent Dispatch (Self-Hosted Podman Runner)
+
+on:
+  workflow_dispatch:
+    inputs:
+      role:
+        description: "Rolle aus .agents/roles/ (z. B. implementer, reviewer, role-auditor)"
+        required: true
+        type: string
+      issue:
+        description: "GitHub Issue-Nummer (optional)"
+        required: false
+        type: string
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  run-agent:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.label.name == 'run:agent'
+    runs-on: [self-hosted, linux, podman]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Execute isolated role in Rootless Podman
+        run: |
+          ROLE="${{ inputs.role || 'implementer' }}"
+          ISSUE="${{ inputs.issue || github.event.issue.number }}"
+          uv run --directory factory factory run "$ROLE" --issue "$ISSUE" --repo-root "$GITHUB_WORKSPACE"

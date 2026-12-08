@@ -1,0 +1,45 @@
+name: Second Line CI (No-AI)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  factory-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Sync factory dependencies
+        run: uv sync --directory factory --frozen || uv sync --directory factory
+
+      - name: Lint & strict typecheck (factory)
+        run: |
+          uv run --directory factory ruff check src tests
+          uv run --directory factory mypy --strict src tests
+
+      - name: Run factory tests & selftest (host mode)
+        run: |
+          uv run --directory factory pytest
+          uv run --directory factory factory selftest --repo-root "$GITHUB_WORKSPACE" --allow-no-podman
+
+      - name: Check ratchet baseline
+        env:
+          HAS_OVERRIDE: ${{ contains(github.event.pull_request.labels.*.name, 'ratchet:human-override') }}
+        run: |
+          if [ "$HAS_OVERRIDE" = "true" ]; then
+            uv run --directory factory factory ratchet check --repo-root "$GITHUB_WORKSPACE" --allow-override
+          else
+            uv run --directory factory factory ratchet check --repo-root "$GITHUB_WORKSPACE"
+          fi
