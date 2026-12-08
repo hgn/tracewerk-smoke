@@ -12,7 +12,7 @@ description: Code style, documentation, naming, images, tooling, and git rules.
 ## Filenames, Images, and Formatting
 - Use hyphens (`-`) in all filenames. Never use underscores (`_`), except `__init__.py`, `ISSUE_TEMPLATE`, and `PULL_REQUEST_TEMPLATE.md`.
 - Importable Python modules use one lowercase word (`gates.py`, `podman.py`).
-- Store diagrams and figures as lossless **PNG at 300 DPI** (never JPEG). Never place a title or heading inside an image; document headings carry the title.
+- Store diagrams as lossless **PNG at 300 DPI** (never JPEG), with no embedded title or heading, using the palette in `factory/config/diagram-palette.yaml`.
 - Use UTF-8, LF, final newline, no trailing whitespace, max 100 columns.
 
 ## Code and Minimal Comments

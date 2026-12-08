@@ -276,6 +276,16 @@ def validate_specs(repo_root: Path, report: ValidationReport) -> None:
 
 
 def validate_registries(repo_root: Path, report: ValidationReport) -> None:
+    palette_path = repo_root / "factory/config/diagram-palette.yaml"
+    if palette_path.is_file():
+        report.checked_files += 1
+        try:
+            palette = yaml.safe_load(palette_path.read_text(encoding="utf-8"))
+            if not isinstance(palette, dict) or "colors" not in palette:
+                report.errors.append("diagram-palette.yaml must define a 'colors' mapping")
+        except Exception as exc:
+            report.errors.append(f"Invalid diagram-palette.yaml: {exc}")
+
     for path, model_cls in (
         (repo_root / "factory/registry/error-classes.yaml", ErrorClassesRegistry),
         (repo_root / "factory/registry/experiments.yaml", ExperimentsRegistry),

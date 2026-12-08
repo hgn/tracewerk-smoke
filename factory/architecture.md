@@ -29,7 +29,7 @@ Branch holdout/main                 # Orphan branch with zero shared Git history
 
 ### Why This Layout
 - **No `docs/` graveyard and no log bloat in Git:** ADRs live in `specs/adr/` inside the single read-only contract. Telemetry and release snapshots go to GitHub Actions and Release Artifacts.
-- **Structured YAML/JSON over prose:** `hlr.yaml`, `requirements.yaml`, `glossary.yaml`, `roles.toml`, `budgets.toml`, and `ratchet.json` are short and 100% machine-validated.
+- **Structured YAML/JSON over prose:** `hlr.yaml`, `requirements.yaml`, `glossary.yaml`, `roles.toml`, `budgets.toml`, `ratchet.json`, and `diagram-palette.yaml` are short and machine-readable.
 - **Physical isolation in one repo:** Only the host orchestrator (`factory`) holds `.git` and `GH_TOKEN`. Every Rootless Podman container runs hardened (`--read-only`, `--cap-drop=ALL`, `--security-opt=no-new-privileges`) on a `.git`-free snapshot with strict read-only and read-write mounts. Hidden paths do not exist inside the container.
 
 ## 2. Roles, Model Independence, and Interactions
@@ -40,6 +40,15 @@ Hard rule: **Author != Verifier != Merger**, and **builder model family != verif
 
 > [!NOTE]
 > **Who writes the product code?** Only **one** role ever writes application code and unit tests in `product/`: **`implementer`** (`agy` / `gemini-4-hydrogen-high`). All other 10 agent roles are read-only or blind toward `product/`. They prepare specs and plans beforehand, verify outputs independently afterward, or harden the factory after defects.
+
+### How Roles Hand Off Work (No Shared Chat, No Polling)
+
+![Inner ticket loop handoff across trigger, host orchestrator, ephemeral Podman containers, and GitHub outcomes](assets/inner-loop-handoff.png)
+
+Agents **never talk directly to each other** and never poll GitHub in a background loop:
+- **Trigger (push or manual, zero polling):** You either run `factory ticket --issue <nr>` at your terminal, or attach the GitHub label `run:agent` (or trigger `dispatch.yml`), which pushes an event to your local self-hosted Podman runner.
+- **Gate 2 (`Ticket Gate`):** Before any slice runs, the host verifies `specs/baseline.lock.json` (SHA-256 intact) and confirms `## Open Questions` is empty. Gate 2 is a contract safety lock, not a queue poller.
+- **Host-mediated handoffs (`planner` -> `implementer` -> `reviewer`):** The host spawns an ephemeral `planner` container, collects its validated Plan JSON (`schema.json`), and destroys the container. Next, it spawns a fresh `implementer` container passing that Plan JSON as input, verifies the `product/` diff against `allowed_paths`, opens the PR, and destroys the container. Finally, it spawns a fresh `reviewer` container (`codex` / `gpt-6.2-astra`) to run the two-stage review. On `changes_requested`, the host passes the findings to a fresh `implementer` container (up to 3 identical strikes before `gate:halt`).
 
 ### Human Operator
 
