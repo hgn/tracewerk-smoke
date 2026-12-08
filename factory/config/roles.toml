@@ -1,6 +1,7 @@
 # Model and adapter assignment per role (11 consolidated roles).
-# Balances both agy quota pools (Gemini 4 and Claude 5.5) while enforcing
-# strict model-family independence between authors and verifiers.
+# Zero Claude models by policy (tight Claude budget). Balances Gemini 4 (agy)
+# with hydrogen-high as the fast, low-cost workhorse and OpenAI Codex
+# (gpt-6.2-astra via ChatGPT login) for independent second-family verification.
 
 [independence]
 distinct_pairs = [
@@ -18,17 +19,17 @@ effort = "xhigh"
 timeout_seconds = 600
 
 [roles.spec-auditor]
-adapter = "agy"
-model = "claude-opus-5-5-high"
-family = "claude"
+adapter = "codex"
+model = "gpt-6.2-astra"
+family = "openai"
 effort = "high"
 timeout_seconds = 600
 
 [roles.ticket-slicer]
 adapter = "agy"
-model = "gemini-4-neon-medium"
+model = "gemini-4-hydrogen-high"
 family = "gemini"
-effort = "medium"
+effort = "high"
 timeout_seconds = 450
 
 [roles.planner]
@@ -40,44 +41,44 @@ timeout_seconds = 450
 
 [roles.implementer]
 adapter = "agy"
-model = "gemini-4-neon-high"
+model = "gemini-4-hydrogen-high"
 family = "gemini"
 effort = "high"
 timeout_seconds = 900
 
 [roles.reviewer]
-adapter = "agy"
-model = "claude-opus-5-5-medium"
-family = "claude"
+adapter = "codex"
+model = "gpt-6.2-astra"
+family = "openai"
 effort = "medium"
 timeout_seconds = 450
 
 [roles.component-test-author]
-adapter = "agy"
-model = "claude-sonnet-5-5-high"
-family = "claude"
+adapter = "codex"
+model = "gpt-6.2-astra"
+family = "openai"
 effort = "high"
 timeout_seconds = 600
 
 [roles.holdout-test-author]
-adapter = "agy"
-model = "claude-opus-5-5-high"
-family = "claude"
+adapter = "codex"
+model = "gpt-6.2-astra"
+family = "openai"
 effort = "high"
 timeout_seconds = 600
 
 [roles.defect-analyst]
-adapter = "agy"
-model = "claude-sonnet-5-5-high"
-family = "claude"
-effort = "high"
+adapter = "codex"
+model = "gpt-6.2-astra"
+family = "openai"
+effort = "medium"
 timeout_seconds = 450
 
 [roles.role-auditor]
-adapter = "agy"
-model = "claude-sonnet-5-5-high"
-family = "claude"
-effort = "high"
+adapter = "codex"
+model = "gpt-6.2-astra"
+family = "openai"
+effort = "medium"
 timeout_seconds = 600
 
 [roles.exploratory-qa]

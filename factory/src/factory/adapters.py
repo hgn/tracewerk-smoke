@@ -102,13 +102,20 @@ class CodexAdapter:
     name = "codex"
 
     def build_command(self, spec: InvocationSpec) -> list[str]:
-        return [
+        cmd = [
             "codex",
             "exec",
+            "--skip-git-repo-check",
+            "--ephemeral",
             "--model",
             spec.model_cfg.model,
-            spec.prompt,
+            "-c",
+            f"model_reasoning_effort={spec.model_cfg.effort}",
         ]
+        if spec.schema_path is not None:
+            cmd.extend(["--output-schema", str(spec.schema_path)])
+        cmd.append(spec.prompt)
+        return cmd
 
     def parse_output(self, role: str, raw_stdout: str) -> AgentRunResult:
         data = _extract_json_payload(raw_stdout)

@@ -59,7 +59,16 @@ def test_adapters_build_and_parse() -> None:
     assert res.status == "ok"
 
     assert get_adapter("claude").build_command(spec)[0] == "claude"
-    assert get_adapter("codex").build_command(spec)[0] == "codex"
+    codex_cmd = get_adapter("codex").build_command(
+        InvocationSpec(
+            role="reviewer",
+            model_cfg=cfg,
+            prompt="Review",
+            schema_path=Path("/workspace/.agents/skills/review-pr/schema.json"),
+        )
+    )
+    assert codex_cmd[:4] == ["codex", "exec", "--skip-git-repo-check", "--ephemeral"]
+    assert "--output-schema" in codex_cmd
 
 
 def test_podman_staging_forbids_secrets_and_protects_paths(repo_root: Path) -> None:

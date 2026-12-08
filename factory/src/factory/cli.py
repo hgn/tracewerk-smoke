@@ -46,7 +46,8 @@ def doctor(
         ("git", shutil.which("git") is not None, "required"),
         ("gh", shutil.which("gh") is not None, "required for GitHub control plane"),
         ("uv", shutil.which("uv") is not None, "required for Python engine"),
-        ("agy", shutil.which("agy") is not None, "primary agent CLI"),
+        ("agy", shutil.which("agy") is not None, "primary Gemini agent CLI"),
+        ("codex", shutil.which("codex") is not None, "independent OpenAI verifier CLI"),
         ("podman", podman_available(), "required for Rootless container isolation"),
     ]
     branch_proc = subprocess.run(

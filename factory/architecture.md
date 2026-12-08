@@ -36,7 +36,7 @@ Branch holdout/main                 # Orphan branch with zero shared Git history
 
 ![Factory roles, model independence, gates, and feedback loops](assets/roles-and-loops.png)
 
-Hard rule: **Author != Verifier != Merger**, and **builder model family != verifier and test-author model family** (enforced by `factory validate` from `factory/config/roles.toml`). Model tiers balance both `agy` quota pools (Gemini 4 Hydrogen/Neon and Claude 5.5 Sonnet/Opus), reserving Opus and high-thinking tiers for rare, high-leverage gates. `AgentAdapter` lets you switch any role to `claude` or `codex` in `factory/config/roles.toml` with zero code changes.
+Hard rule: **Author != Verifier != Merger**, and **builder model family != verifier and test-author model family** (enforced by `factory validate` from `factory/config/roles.toml`). By policy, the factory uses **zero Claude models** (to protect a small Claude quota): Gemini 4 (`agy`, with `hydrogen-high` as the fast, low-cost workhorse and `neon` for spec/planning) pairs with OpenAI Codex (`codex` / `gpt-6.2-astra`) for all independent verifier and test-author roles. `AgentAdapter` switches seamlessly between `agy` and `codex` (and optionally `claude`) via `factory/config/roles.toml` with zero code changes.
 
 ### Human Operator
 
@@ -74,7 +74,7 @@ Turns high-level human intent into a complete, unambiguous, testable specificati
 
 ### Spec Auditor (`spec-auditor`)
 
-**Owner:** Agent (`agy` / `claude-opus-5-5-high`, Model Family B) · **Skills:** `review-hlr`, `consistency-check`
+**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `high`, Model Family B) · **Skills:** `review-hlr`, `consistency-check`
 
 Catches contradictions, missing non-goals, and untestable wording before baseline freeze. Audits `specs/hlr.yaml` before grilling and cross-checks all `specs/` files before Gate 1 using a second model family.
 
@@ -85,7 +85,7 @@ Catches contradictions, missing non-goals, and untestable wording before baselin
 
 ### Ticket Slicer (`ticket-slicer`)
 
-**Owner:** Agent (`agy` / `gemini-4-neon-medium`, Model Family A) · **Skills:** `slice-tickets`
+**Owner:** Agent (`agy` / `gemini-4-hydrogen-high`, Model Family A) · **Skills:** `slice-tickets`
 
 Breaks a frozen baseline into small, vertical, independently testable GitHub tickets. Cuts the first slice as an end-to-end tracer bullet and emits an acyclic dependency graph (DAG) with tight `allowed_paths`.
 
@@ -107,7 +107,7 @@ Prepares a minimal, file-exact test-first plan for one ticket in a fresh context
 
 ### Implementer (`implementer`)
 
-**Owner:** Agent (`agy` / `gemini-4-neon-high`, Model Family A) · **Skills:** `implement-ticket`, `systematic-debugging`, `verification-before-completion`
+**Owner:** Agent (`agy` / `gemini-4-hydrogen-high`, Model Family A) · **Skills:** `implement-ticket`, `systematic-debugging`, `verification-before-completion`
 
 Delivers one vertical slice inside `product/` using ticket-level test-first discipline. Writes failing ticket tests first, builds the implementation, uses systematic root-cause debugging on failure, and proves fresh green results before handoff.
 
@@ -119,7 +119,7 @@ Delivers one vertical slice inside `product/` using ticket-level test-first disc
 
 ### PR Reviewer (`reviewer`)
 
-**Owner:** Agent (`agy` / `claude-opus-5-5-medium`, Model Family B) · **Skills:** `review-pr`
+**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `medium`, Model Family B) · **Skills:** `review-pr`
 
 Independently gates every pull request before auto-merge so spec drift and weak tests never reach `main`. Runs a strict two-stage review (Stage 1 spec compliance, Stage 2 code and test quality) and emits structured approval or exact file/line findings.
 
@@ -130,7 +130,7 @@ Independently gates every pull request before auto-merge so spec drift and weak 
 
 ### Component Test Author (`component-test-author`)
 
-**Owner:** Agent (`agy` / `claude-sonnet-5-5-high`, Model Family B) · **Skills:** `write-component-tests`, `verification-before-completion`
+**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `high`, Model Family B) · **Skills:** `write-component-tests`, `verification-before-completion`
 
 Builds independent black-box component tests that implementers execute but cannot modify. Writes interface tests covering happy paths, boundaries, error exit codes, and determinism, tagged with exact `REQ-IDs`.
 
@@ -142,7 +142,7 @@ Builds independent black-box component tests that implementers execute but canno
 
 ### Holdout Test Author (`holdout-test-author`)
 
-**Owner:** Agent (`agy` / `claude-opus-5-5-high`, Model Family B) · **Skills:** `write-holdout-tests`, `verification-before-completion`
+**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `high`, Model Family B) · **Skills:** `write-holdout-tests`, `verification-before-completion`
 
 Builds locked end-to-end acceptance tests that serve as the final check at Exit Gate. Derives at least 30% of scenarios strictly from `specs/hlr.yaml` alone and maintains `holdout/manifest.yaml`.
 
@@ -154,7 +154,7 @@ Builds locked end-to-end acceptance tests that serve as the final check at Exit 
 
 ### Defect Analyst (`defect-analyst`)
 
-**Owner:** Agent (`agy` / `claude-sonnet-5-5-high`, Model Family B) · **Skills:** `triage-defect`, `escape-analysis`, `rule-hygiene`
+**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `medium`, Model Family B) · **Skills:** `triage-defect`, `escape-analysis`, `rule-hygiene`
 
 Ensures every post-integration bug triggers a double fix in both product and factory. Triages incoming defects (`duplicate`, `user-error`, `bugfix`, `req-change`), classifies the root escape cause, updates registries, and proposes deterministic guards or pruned rules.
 
@@ -166,7 +166,7 @@ Ensures every post-integration bug triggers a double fix in both product and fac
 
 ### Role Auditor (`role-auditor`)
 
-**Owner:** Agent (`agy` / `claude-sonnet-5-5-high`, Model Family B) · **Skills:** `role-audit`, `mutation-audit`, `rule-hygiene`
+**Owner:** Agent (`codex` / `gpt-6.2-astra`, effort `medium`, Model Family B) · **Skills:** `role-audit`, `mutation-audit`, `rule-hygiene`
 
 Prevents silent architectural, test, operational, and governance rot over years of maintenance. Emits at most 5 prioritized decisions across 5 perspectives and classifies surviving mutation-test mutants into real test gaps vs equivalent mutants.
 
