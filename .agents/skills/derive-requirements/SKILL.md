@@ -1,22 +1,26 @@
 ---
 name: derive-requirements
 description: >-
-  Derive atomic, testable requirements in specs/requirements.yaml from HLR,
-  grilling outcomes, glossary, and ADRs.
+  Derive atomic, measurable requirements in specs/requirements.yaml with valid
+  HLR parent_id links from grilling outcomes, glossary, and ADRs.
 ---
 
-# Skill: Derive Requirements
+# Skill: Derive Atomic Requirements
 
 ## Inputs
-- `specs/hlr.yaml`, `specs/glossary.yaml`, `specs/adr/*.md`, grilling outcomes.
+- `specs/hlr.yaml`, `specs/glossary.yaml`, `specs/adr/*.md`, settled grilling answers.
 
-## Rules per Requirement (`REQ-NNNN`)
-1. **Atomic:** State exactly one requirement per ID.
-2. **Traceable:** Name a valid `parent_id` from `specs/hlr.yaml`.
-3. **Testable:** Include a concrete criterion. State a measurable number for performance or volume.
-4. **Glossary-clean:** Use only terms from `specs/glossary.yaml`. Avoid all `forbidden_aliases`.
-5. **Complete:** Every HLR has at least one derived requirement.
-6. **Immutable HLR:** Never edit `specs/hlr.yaml`. On any HLR conflict, emit `HALT`.
+## Procedure
+1. Map every `HLR-NNNN` in `specs/hlr.yaml` to one or more atomic `REQ-NNNN` statements.
+   *Done when:* 100% of HLRs have at least one derived requirement and zero orphan `parent_id` values exist.
+2. Enforce all 5 quality rules per requirement:
+   - **Atomic:** one mandatory behavior per ID (split compound "and" statements).
+   - **Measurable:** exact criterion with numbers for performance, limits, or formats.
+   - **Glossary-clean:** use only approved terms in `specs/glossary.yaml`; zero `forbidden_aliases`.
+   - **Assigned level:** set `verification` to `unit`, `component`, or `acceptance`.
+   - **Immutable HLR:** never edit `specs/hlr.yaml`; emit `HALT` on any HLR conflict.
+3. Run `uv run --directory factory factory validate`.
+   *Done when:* schema, parent links, and glossary checks exit 0.
 
 ## Format (`specs/requirements.yaml`)
 ```yaml
@@ -24,10 +28,11 @@ requirements:
   - id: REQ-0001
     parent_id: HLR-0001
     title: <short title>
-    statement: <clear mandatory statement>
+    statement: <single mandatory statement>
     verification: unit | component | acceptance
     criterion: <measurable pass criterion>
 ```
 
-## Verification
-- Run `uv run --directory factory factory validate`.
+## Red Flags
+- Using vague words ("fast", "clean", "intuitive") without a measurable pass criterion.
+- Combining two testable behaviors under one `REQ-NNNN`.

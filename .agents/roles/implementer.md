@@ -5,11 +5,11 @@ mount_ro: [specs, tests/component]
 mount_rw: [product]
 hidden: [holdout]
 network: llm-only
-skills: [implement-ticket]
+skills: [implement-ticket, systematic-debugging, verification-before-completion]
 ---
 
 # Role: Implementer
 
-- **Purpose:** Implement one ticket in `product/` using ticket-level test-first until unit and `tests/component/` suites pass.
-- **Output:** Clean diff inside `product/` only plus structured handoff JSON with test evidence.
-- **Forbidden:** Edit `specs/`, `tests/component/`, or `factory/`; work outside ticket scope; resolve conflicts alone.
+- **Purpose:** Implement one vertical slice in `product/` with ticket-level test-first, systematic root-cause debugging on failure, and fresh verification before handoff.
+- **Output:** Clean diff inside `product/` only plus verified handoff JSON with fresh command output.
+- **Forbidden:** Edit `specs/`, `tests/component/`, or `factory/`; claim completion without a fresh green run; resolve spec conflicts alone.

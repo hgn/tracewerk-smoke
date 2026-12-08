@@ -1,21 +1,27 @@
 ---
 name: slice-tickets
 description: >-
-  Decompose a frozen baseline specification into vertical, independently
-  testable GitHub slice tickets with requirement IDs and dependencies.
+  Decompose a frozen specs/ baseline into vertical tracer-bullet GitHub slice
+  tickets with REQ-IDs, DAG dependencies, and allowed_paths.
 ---
 
-# Skill: Slice Vertical Tickets
+# Skill: Slice Vertical Tickets (Tracer Bullets)
 
 ## Precondition
-- `specs/baseline.lock.json` exists and `factory gate ticket` passes (zero open questions).
+- `specs/baseline.lock.json` exists and `factory gate ticket` passes.
 
-## Rules
-1. **Vertical slices:** Each ticket delivers one end-to-end testable capability (never isolated horizontal layer-only tickets).
-2. **Small and atomic:** Each ticket fits cleanly in one fresh agent context.
-3. **100% coverage:** Every `REQ-*` in `specs/requirements.yaml` maps to at least one ticket.
-4. **Acyclic graph (DAG):** State explicit `depends_on` edges with no cycles.
-5. **Path scope:** Each ticket lists exact `allowed_paths` inside `product/`.
+## Procedure
+1. Read `specs/requirements.yaml`, `specs/spec.md`, and `specs/adr/*.md`.
+2. Cut the first ticket as a minimal end-to-end **tracer bullet** through all active layers.
+3. Cut remaining work into vertical, independently demoable slices. Each slice must fit one fresh agent context.
+   *Done when:* 100% of `REQ-NNNN` entries in `specs/requirements.yaml` belong to at least one ticket.
+4. Build the dependency graph (`depends_on`) and verify it is acyclic (DAG).
+5. Assign tight `allowed_paths` inside `product/` and measurable `acceptance_criteria` per ticket.
 
-## Output per Ticket (JSON for GitHub issue creation)
-- `slug`, `title`, `req_ids` (non-empty), `depends_on`, `acceptance_criteria` (testable), `test_seam`, `allowed_paths`.
+## Red Flags (stop and re-slice)
+- Creating horizontal layer-only tickets ("build whole parser", "build whole CLI").
+- Emitting any ticket with empty `req_ids` or unmeasurable acceptance criteria.
+- Leaving any `REQ-NNNN` unmapped.
+
+## Output
+Emit JSON conforming to `schema.json` in this skill directory.

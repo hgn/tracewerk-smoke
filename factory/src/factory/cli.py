@@ -201,6 +201,7 @@ def sync_snapshot(
 def run(
     role: Annotated[str, typer.Argument(help="Role name from .agents/roles/")],
     prompt: Annotated[str, typer.Option("--prompt", help="Task prompt text")],
+    skill: Annotated[str | None, typer.Option("--skill", help="Optional active skill name")] = None,
     issue: Annotated[str | None, typer.Option("--issue")] = None,
     holdout_root: Annotated[Path | None, typer.Option("--holdout-root")] = None,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
@@ -214,11 +215,32 @@ def run(
         raise typer.Exit(code=1)
 
     card = cards[role]
+    if skill is not None and skill not in card.skills:
+        typer.echo(f"ERROR: skill '{skill}' is not assigned to role '{role}'.", err=True)
+        raise typer.Exit(code=1)
+
+    schema_path: Path | None = None
+    target_skills = [skill] if skill else list(card.skills)
+    schema_candidates = [
+        Path(f"/workspace/.agents/skills/{name}/schema.json")
+        for name in target_skills
+        if (root / f".agents/skills/{name}/schema.json").is_file()
+    ]
+    if len(schema_candidates) == 1:
+        schema_path = schema_candidates[0]
+
     model_cfg = roles_cfg.roles[role]
     adapter = get_adapter(model_cfg.adapter)
-    full_prompt = f"Issue #{issue}: {prompt}" if issue else prompt
+    skill_hint = f"Active role '{role}', assigned skills: {', '.join(target_skills)}."
+    issue_hint = f" Issue #{issue}." if issue else ""
+    full_prompt = f"{skill_hint}{issue_hint}\n\n{prompt}"
     inner_cmd = adapter.build_command(
-        InvocationSpec(role=role, model_cfg=model_cfg, prompt=full_prompt)
+        InvocationSpec(
+            role=role,
+            model_cfg=model_cfg,
+            prompt=full_prompt,
+            schema_path=schema_path,
+        )
     )
 
     staged = stage_workspace(root, card, holdout_root=holdout_root)

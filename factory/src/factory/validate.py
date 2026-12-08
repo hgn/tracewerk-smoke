@@ -64,6 +64,13 @@ def validate_filenames(repo_root: Path, report: ValidationReport) -> None:
             continue
         if "_" in path.name and path.name not in ALLOWED_UNDERSCORE_NAMES:
             report.errors.append(f"Filename uses underscore (use hyphen): {rel.as_posix()}")
+        if (
+            len(rel.parts) >= 2
+            and rel.parts[0] == "factory"
+            and rel.parts[1] == "assets"
+            and path.suffix.lower() in {".jpg", ".jpeg"}
+        ):
+            report.errors.append(f"Asset must be lossless PNG (not JPEG): {rel.as_posix()}")
 
 
 def validate_prose_hygiene(repo_root: Path, report: ValidationReport) -> None:
@@ -113,6 +120,15 @@ def validate_agents_and_budgets(repo_root: Path, report: ValidationReport) -> No
             )
         if not desc:
             report.errors.append(f"{skill_md}: frontmatter description missing")
+        schema_json = skill_dir / "schema.json"
+        if schema_json.is_file():
+            report.checked_files += 1
+            try:
+                schema = json.loads(schema_json.read_text(encoding="utf-8"))
+                if not isinstance(schema, dict) or "type" not in schema:
+                    report.errors.append(f"{schema_json}: schema must be an object with 'type'")
+            except Exception as exc:
+                report.errors.append(f"{schema_json}: invalid JSON ({exc})")
         available_skills.add(skill_dir.name)
 
     for role_file in sorted((repo_root / ".agents/roles").glob("*.md")):
@@ -125,14 +141,22 @@ def validate_agents_and_budgets(repo_root: Path, report: ValidationReport) -> No
         report.errors.append(f"Invalid role configuration: {exc}")
         return
 
+    assigned_skills: set[str] = set()
     for role_name, card in role_cards.items():
         if role_name not in roles_cfg.roles:
             report.errors.append(f"Role '{role_name}' missing in factory/config/roles.toml")
+        if not card.skills:
+            report.errors.append(f"Role card '{role_name}' has no assigned skills")
         for skill in card.skills:
             if skill not in available_skills:
                 report.errors.append(
                     f"Role card '{role_name}' references missing skill '{skill}'"
                 )
+            else:
+                assigned_skills.add(skill)
+
+    for orphan_skill in sorted(available_skills - assigned_skills):
+        report.errors.append(f"Orphan skill not assigned to any role: '{orphan_skill}'")
 
     for cfg_role in roles_cfg.roles:
         if cfg_role not in role_cards:

@@ -1,25 +1,30 @@
 ---
 name: escape-analysis
 description: >-
-  Perform root-cause escape analysis for every defect found after integration or
-  release, classify error classes, and propose both product and factory fixes.
+  Perform root-cause escape analysis for every post-integration defect, group it
+  into an error class, and prescribe a double fix in both product and factory.
 ---
 
-# Skill: Escape Analysis and Error Classes
+# Skill: Escape Analysis and Double Fix
 
-## Core Rule
-Fix every escaped defect **twice**: in the product and in the factory.
+Every escaped defect is fixed twice: once in the product, once in the factory.
 
 ## Procedure
-1. Inspect the confirmed defect and assign one primary escape cause:
-   - `requirement`: missing, ambiguous, or conflicting requirement
-   - `test`: gap in unit, component, or holdout tests
-   - `harness`: validator, ratchet, linter, path guard, or skill contract failed to catch it
-   - `implementation`: both implementer and reviewer missed it
-2. Update `factory/registry/error-classes.yaml`:
-   - Match an existing class (`EC-NNNN`): increment `occurrences` and check if the guard needs tightening.
-   - New class: add one minimal `EC-NNNN` entry.
-3. Define both actions:
-   - **Product fix:** bugfix ticket with regression test (`REQ-ID`) or requirement change.
-   - **Factory fix:** new test pattern, deterministic validator in `factory/`, or pruned rule (run `rule-hygiene`).
-4. Record the lesson briefly in `factory/registry/experiments.yaml`.
+1. Read the triage verdict and reproduction evidence.
+2. Assign exactly one primary escape cause:
+   - `requirement`: missing, ambiguous, or conflicting spec
+   - `test`: gap in unit, component, or holdout suite
+   - `harness`: validator, ratchet, linter, path guard, or skill contract missed it
+   - `implementation`: both implementer and second-model reviewer missed it
+3. Update `factory/registry/error-classes.yaml`:
+   - Matching class (`EC-NNNN`): increment `occurrences` and tighten its guard.
+   - New class: add one minimal `EC-NNNN` record.
+4. Specify both fixes:
+   - **Product fix:** bugfix ticket with regression test (`REQ-ID`) or baseline change proposal.
+   - **Factory fix:** executable validator, new test pattern, or pruned rule via `rule-hygiene`.
+5. Append one brief entry to `factory/registry/experiments.yaml` and run `factory validate`.
+   *Done when:* both registries validate cleanly and both product and factory actions are concrete.
+
+## Red Flags
+- Closing a defect with only a product fix and no factory improvement.
+- Appending a new prose rule when a deterministic check in `validate.py` could catch the class.

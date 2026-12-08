@@ -1,29 +1,30 @@
 ---
 name: grill-me
 description: >-
-  Interview the human relentlessly down every branch of the design tree before
-  writing specs, ADRs, or requirements. Use at the start of a new baseline.
+  Grill the human relentlessly down every branch of the design tree, one
+  question at a time with recommendations, before writing glossary, ADRs, or specs.
 ---
 
-# Skill: Grilling Before Specification
+# Skill: Relentless Grilling Before Specification
 
-## Mandatory Topics (cover all 9)
-1. Purpose, users, and explicit non-goals
-2. Domain terms and exact definitions (for `specs/glossary.yaml`)
+## Mandatory Design-Tree Branches (resolve all 9)
+1. Purpose, target users, and explicit non-goals
+2. Domain terms and one-to-one definitions (`specs/glossary.yaml`)
 3. Data models, file formats, and external interfaces
-4. Error handling, boundaries, and edge cases
-5. Quality targets (performance, determinism, platforms, security) with measurable numbers
-6. Architecture and technology choices (for `specs/adr/`)
-7. Test strategy: what each level tests and where test seams sit
-8. Delivery, installation, and operations
+4. Error paths, invalid inputs, and boundary cases
+5. Quality targets (speed, determinism, platforms, security) with measurable numbers
+6. Architecture and technology choices (`specs/adr/`)
+7. Test strategy: what each level verifies and where test seams sit
+8. Packaging, installation, and operations
 9. Open risks
 
 ## Procedure
-1. Read `specs/hlr.yaml` and existing files in `specs/`.
-2. Ask **one** focused question per unresolved branch, always with your own concrete recommendation.
-3. Keep asking until every branch is settled.
-4. **Do not clear context:** Turn the settled answers directly into `specs/glossary.yaml`, `specs/adr/`, and `specs/spec.md`.
+1. Read `specs/hlr.yaml` and existing files in `specs/`. Look up any verifiable fact in the filesystem or tools instead of asking the human.
+2. Walk each unresolved branch **one question at a time**, resolving dependencies in order. Always provide your concrete recommended answer.
+   *Done when:* the human has answered every branch and explicitly confirmed shared understanding.
+3. **Keep the same context:** immediately convert settled decisions into `specs/glossary.yaml`, `specs/adr/`, `specs/requirements.yaml`, and `specs/spec.md`.
 
-## Exit Criteria
-- All 9 topics are settled with zero open questions.
-- Every structural or technology decision is captured as an ADR (`write-adr`).
+## Red Flags (stop and correct)
+- Asking five unrelated questions in one wall of text.
+- Guessing a product decision instead of putting it to the human.
+- Acting or writing specs before the human confirms shared understanding.

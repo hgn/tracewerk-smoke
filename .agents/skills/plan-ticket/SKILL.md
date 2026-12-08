@@ -1,21 +1,28 @@
 ---
 name: plan-ticket
 description: >-
-  Produce a minimal, file-exact implementation and test-first plan for a single
-  ticket in a fresh context before any production code is written.
+  Produce a minimal, file-exact test-first implementation plan for one slice
+  ticket in a fresh context, using research-codebase output when product/ is non-empty.
 ---
 
-# Skill: Plan One Ticket (Fresh Context)
+# Skill: Plan One Ticket (RPI Phase 2)
 
 ## Procedure
-1. Read the ticket issue, its linked `REQ-*` entries in `specs/requirements.yaml`, relevant `specs/adr/*.md`, `specs/glossary.yaml`, and target files in `product/`.
-2. Check for contradictions along the precedence chain. On any conflict, return `status: "halt"` with `kind: "clarification"`.
-3. Write a concise plan containing:
-   - **Ticket tests first:** Exact test files and cases (tagged with `REQ-*`) that must fail before coding starts.
-   - **Product changes:** Exact file paths in `product/`, interfaces, and invariants.
-   - **Verification:** Exact unit, lint, and component test commands.
-   - **Scope limit:** Nothing outside the ticket boundaries.
+1. If `product/` already contains code, run `research-codebase` first to compact facts and touch points.
+2. Read the ticket issue, linked `REQ-*`, `specs/glossary.yaml`, and relevant `specs/adr/*.md`.
+3. Check conflict precedence (`hlr` > `requirements` > `adr` > `spec` > `issue`). On any conflict, emit `status: "halt"` with `kind: "clarification"`.
+4. Produce the minimal file-exact plan:
+   - **Ticket tests first (`red`):** exact test files and test cases tagged with `REQ-*` that must fail before production code.
+   - **Product edits:** exact paths inside `allowed_paths`, public signatures, and key invariants.
+   - **Verification commands:** exact commands for unit tests, read-only `tests/component/`, and lint.
+   *Done when:* every acceptance criterion maps to at least one planned test case and zero files sit outside `allowed_paths`.
 
-## Hard Limits
-- Do not edit any file in `product/`.
-- Do not guess or speculate about locked holdout tests.
+## Guardrails
+- Edit zero files in `product/`. Never speculate about locked holdout tests.
+
+## Red Flags
+- Planning speculative abstractions or features not required by this ticket's `req_ids`.
+- Writing a plan without explicit `red` test cases first.
+
+## Output
+Emit JSON conforming to `schema.json` in this skill directory.

@@ -42,3 +42,8 @@ Format: Decision, Rationale (including deviations from early drafts), and Conseq
 - **Decision:** Build the deterministic engine as a tested Python CLI (`factory/`). Limit the repo root to 6 folders (`specs/adr/` instead of a loose `docs/`). Write all repo content in plain English (~80% ASD-STE100), use hyphenated filenames only, forbid em-dashes, and enforce hard CI line caps.
 - **Why:** Prevents prose bloat, naming inconsistency, and untested shell script sprawl.
 - **Consequence:** `factory validate` fails CI on any style, filename, schema, or line-cap violation.
+
+## FD-009: Consolidated 11 Roles, 21 Bulletproof Skills, and 300 DPI Title-Free PNGs
+- **Decision:** Consolidate 13 roles into 11 sharper roles (`specifier` owns all `specs/` authoring, `spec-auditor` owns HLR and consistency audits, `defect-analyst` owns triage and escape analysis). Add 6 practitioner skills (`review-hlr`, `research-codebase`, `systematic-debugging`, `verification-before-completion`, `triage-defect`, `mutation-audit`), upgrade `review-pr` to strict two-stage review, add `schema.json` contracts for `agy --json-schema`, and enforce lossless 300 DPI title-free PNG diagrams.
+- **Why:** Eliminates role overlap and skill-less roles, closes debugging/verification/mutation gaps identified against Pocock, Superpowers, Horthy, StrongDM, and Meta, and ensures print-ready diagrams without redundant embedded titles.
+- **Consequence:** `factory validate` enforces zero orphan skills, zero skill-less roles, valid `schema.json` files, and PNG-only assets in `factory/assets/`.

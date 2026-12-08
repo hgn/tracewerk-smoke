@@ -1,21 +1,27 @@
 ---
 name: implement-ticket
 description: >-
-  Implement a single vertical slice ticket in product/ using ticket-level
-  test-first discipline until unit and read-only component tests are green.
+  Implement one vertical slice ticket in product/ using ticket-level test-first
+  discipline, systematic debugging on failure, and fresh verification before handoff.
 ---
 
-# Skill: Implement One Ticket (Ticket-Level Test-First)
+# Skill: Implement One Ticket (RPI Phase 3)
 
 ## Procedure
 1. Read the ticket, approved plan, linked `REQ-*`, `specs/glossary.yaml`, and relevant `specs/adr/*.md`.
-2. **Step 1 (Red):** Write the ticket tests covering all acceptance criteria in `product/` (with explicit `REQ-*` tags) and run them. Confirm they fail.
-3. **Step 2 (Green):** Implement a clean, cohesive solution in `product/` following all ADRs, glossary terms, and style rules.
-4. **Step 3 (Verify):** Run unit tests, lint, and the read-only component tests in `tests/component/`.
-5. **Step 4 (Refactor):** Remove duplication and complexity while keeping all tests green.
+2. **Step 1 (Red):** Write the ticket tests covering all acceptance criteria in `product/` with explicit `REQ-*` tags. Run them and observe failure (`red`).
+   *Done when:* new ticket tests fail for the expected missing behavior (not syntax errors).
+3. **Step 2 (Green):** Implement a clean, cohesive solution strictly inside `allowed_paths` in `product/`, following all ADRs, glossary terms, and style rules.
+4. **Step 3 (Debug if Red):** On any unexpected failure in unit tests or read-only `tests/component/`, switch immediately to `systematic-debugging`.
+5. **Step 4 (Refactor):** Remove duplication and keep comments minimal (why only) while tests remain green.
+6. **Step 5 (Verify):** Run `verification-before-completion` after the final edit.
+   *Done when:* unit tests, `tests/component/`, and lint all exit 0 after the last edit.
 
-## Hard Limits
-- Write only inside `product/` (within `allowed_paths`).
-- Never modify `specs/`, `tests/component/`, or `factory/`.
-- On any contradiction or blocking gap, return `status: "halt"`. Do not hack around the spec.
-- Report exact changed files, commands run, and results in `AgentRunResult`.
+## Guardrails
+- Write only inside `allowed_paths` in `product/`. Never edit `specs/`, `tests/component/`, or `factory/`.
+- On any spec contradiction, emit `status: "halt"` with `kind: "clarification"`.
+
+## Red Flags (stop immediately)
+- Writing production code before observing the ticket tests fail (`red`).
+- Weakening an assertion or modifying a test to hide a spec mismatch.
+- Claiming completion without running `verification-before-completion`.

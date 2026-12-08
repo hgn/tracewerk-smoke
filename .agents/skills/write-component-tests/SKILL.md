@@ -1,21 +1,26 @@
 ---
 name: write-component-tests
 description: >-
-  Author independent black-box component tests in tests/component/ solely from
-  the frozen specs/ baseline without viewing product code.
+  Author blind black-box component tests in tests/component/ solely from frozen
+  specs/ without viewing product code, then verify collection before handoff.
 ---
 
-# Skill: Write Independent Component Tests
+# Skill: Write Independent Component Tests (Blind)
 
-## Input (strictly blind)
-- Only `specs/` (`hlr.yaml`, `requirements.yaml`, `glossary.yaml`, `spec.md`, `adr/`).
-- `product/` is physically absent from the container.
+## Input (physically isolated)
+- Only `specs/` (`hlr.yaml`, `requirements.yaml`, `glossary.yaml`, `spec.md`, `adr/`). `product/` does not exist in this container.
 
-## Rules
-1. Write interface and behavior tests in `tests/component/` strictly from the contracts in `specs/spec.md` and `specs/adr/`.
-2. Tag every test with its verified `REQ-NNNN` IDs.
-3. Cover per requirement: normal path, boundary values, invalid inputs or error codes, and deterministic output.
-4. Make no assumptions about internal module names or private classes.
+## Procedure
+1. Read every `REQ-NNNN` in `specs/requirements.yaml` and its contract in `specs/spec.md` and `specs/adr/`.
+2. Write black-box tests in `tests/component/` exercising only public interfaces (CLI, API, file schemas).
+3. Tag every test with exact `REQ-NNNN` IDs. Cover per requirement:
+   - happy path,
+   - boundary and empty inputs,
+   - invalid inputs and exact error exit codes,
+   - deterministic output (repeat run gives byte-identical results).
+   *Done when:* 100% of component-level requirements have at least one tagged test covering all 4 cases.
+4. Run `verification-before-completion` (test collection, lint, hyphenated filenames).
 
-## Output
-- Executable test files in `tests/component/` plus coverage map (`req_id -> test_ids`) in `AgentRunResult`.
+## Red Flags
+- Guessing internal Python/module paths inside `product/`.
+- Skipping error-path or determinism assertions.

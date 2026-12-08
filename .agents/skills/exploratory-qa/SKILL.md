@@ -7,15 +7,17 @@ description: >-
 
 # Skill: Exploratory Release QA
 
-## Input
-- Built release artifact plus `specs/hlr.yaml` and `specs/spec.md` (`:ro`).
-- Zero access to `product/`, `tests/component/`, or `holdout/`.
+## Input (black-box)
+- Built release artifact plus `specs/hlr.yaml` and `specs/spec.md` (`:ro`). Zero access to `product/`, `tests/component/`, or `holdout/`.
 
-## Focus
-- Realistic end-to-end user workflows from `specs/hlr.yaml`.
-- Hostile inputs: empty files, non-ASCII UTF-8, deep or invalid paths, duplicate IDs, large inputs, malformed syntax.
-- Error messages: can a user understand the cause and fix immediately?
+## Procedure
+1. Run realistic end-to-end user journeys derived from `specs/hlr.yaml`.
+2. Probe hostile and boundary inputs: empty files, non-ASCII UTF-8, deep or invalid paths, duplicate IDs, malformed syntax, large inputs, repeated runs.
+3. Check error UX: does every error state the exact cause and recovery action clearly?
+   *Done when:* every core HLR workflow and at least 5 hostile boundary cases have been executed and recorded.
+
+## Guardrails
+- Edit zero files. Never speculate on internal code causes.
 
 ## Output
-- Reproducible `defect` or enhancement items with exact commands, inputs, actual output, and expected output.
-- Do not speculate on source-code causes. Do not edit files.
+Report only reproducible `defect` or `enhancement` items with exact command, input fixture, actual output, and expected output.

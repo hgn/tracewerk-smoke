@@ -1,22 +1,33 @@
 ---
 name: review-pr
 description: >-
-  Independently review a pull request diff against the Definition of Done,
-  requirement coverage, ADRs, glossary, and test quality using a second model.
+  Run an independent two-stage PR review (Stage 1: spec compliance, Stage 2:
+  code quality) using a second model before auto-merge.
 ---
 
-# Skill: Independent PR Review (Second Model)
+# Skill: Two-Stage Independent PR Review (Second Model)
 
-## Definition of Done Checklist (check all 7)
-1. **Scope:** Changes stay strictly within ticket `allowed_paths` inside `product/`.
-2. **Test quality:** Tests cover all acceptance criteria and error paths, avoid tautologies, and include explicit `REQ-*` tags.
-3. **Requirements:** Every linked `REQ-*` is fully and accurately satisfied.
-4. **ADRs:** No accepted ADR in `specs/adr/` is violated.
-5. **Glossary and style:** Identifiers, messages, and docs follow `specs/glossary.yaml` and `.agents/rules/03-style-and-conventions.md`.
-6. **Code quality:** Clear boundaries, minimal comments (why only), no dead code, no shortcuts.
-7. **Checks:** Unit tests, component tests, and lint pass.
+Run Stage 1 and Stage 2 strictly in order. Never skip Stage 1 for clean-looking code.
 
-## Output (`AgentRunResult`)
-- Return `status: "ok"` only when all 7 items pass.
-- Otherwise return `status: "changes_requested"` with exact findings (`file`, `line`, `rule_or_req`, `expected`, `actual`).
-- Do not modify any file.
+## Stage 1: Spec Compliance (Hard Gate)
+1. Compare the diff against the ticket issue, linked `REQ-*` in `specs/requirements.yaml`, and `specs/spec.md`.
+2. Verify every required behavior is present and nothing outside `allowed_paths` or ticket scope was added.
+3. Verify no accepted ADR in `specs/adr/` is violated and all identifiers follow `specs/glossary.yaml`.
+   *Done when:* every linked `REQ-*` is explicitly verified against code and tests (zero assumptions).
+   If Stage 1 fails, stop or record `blocker` findings; do not approve.
+
+## Stage 2: Code and Test Quality
+1. Verify tests cover normal paths, error paths, and boundaries, carry explicit `REQ-*` tags, and are not tautologies.
+2. Verify code follows `.agents/rules/03-style-and-conventions.md` (hyphen filenames, minimal comments explaining why only, stdlib first, deterministic CLI output).
+3. Verify fresh test, component-test, and lint evidence exists in the PR.
+   *Done when:* all 7 DoD criteria are checked with exact file and line citations for every finding.
+
+## Guardrails
+- Edit zero files. Never review code produced by the same model family.
+
+## Red Flags (stop and reject)
+- Approving a clean refactor that silently misses an acceptance criterion.
+- Filing vague findings without exact file, line, rule or `REQ-ID`, expected, and actual.
+
+## Output
+Emit JSON conforming to `schema.json` in this skill directory (`status: "ok"` only when Stage 1 and Stage 2 have 0 findings).

@@ -1,28 +1,28 @@
 ---
 name: write-spec
 description: >-
-  Write or update the concise living specification in specs/spec.md linking
-  user flows, requirement IDs, ADRs, and test seams.
+  Write or update the concise living specification in specs/spec.md linking all
+  REQ-NNNN IDs, user flows, contracts, ADRs, and test seams.
 ---
 
-# Skill: Write Specification
-
-## Inputs
-- `specs/hlr.yaml`, `specs/requirements.yaml`, `specs/glossary.yaml`, `specs/adr/*.md`.
+# Skill: Write Living Specification
 
 ## Required Sections in `specs/spec.md`
 1. **Problem and Goal** (max 10 lines)
-2. **User Flows** (numbered; each flow names its `REQ-NNNN` IDs)
-3. **Interfaces and Data Contracts** (exact formats, error codes, edge cases)
-4. **Architecture References** (cite `ADR-NNNN`; do not duplicate ADR prose)
-5. **Test Seams and Verification Plan** (unit vs component vs holdout acceptance)
-6. **Non-Goals** (explicit exclusions)
-7. **Open Questions** (must be empty before Gate 1 and Gate 2)
+2. **User Flows** (numbered; every flow cites its exact `REQ-NNNN` IDs)
+3. **Interfaces and Data Contracts** (CLI flags, schemas, exit codes, error cases)
+4. **Architecture References** (cite `ADR-NNNN` by ID; do not copy ADR prose)
+5. **Test Seams and Verification Plan** (what unit, component, and holdout levels check)
+6. **Non-Goals** (explicit out-of-scope items)
+7. **Open Questions** (must read `None.` before Gate 1 and Gate 2)
 
-## Rules
-- Use only approved terms from `specs/glossary.yaml`.
-- Reference every `REQ-NNNN` from `specs/requirements.yaml`.
-- Keep prose concise and plain (~80% ASD-STE100).
+## Procedure
+1. Cross-check `specs/requirements.yaml` and verify every single `REQ-NNNN` appears in at least one User Flow and Test Seam.
+   *Done when:* 100% of derived requirements are mapped with zero unreferenced IDs.
+2. Verify terminology against `specs/glossary.yaml` and style rules (plain English ~80% ASD-STE100, zero em-dashes).
+3. Run `uv run --directory factory factory validate`.
+   *Done when:* validation exits 0 and `## Open Questions` is empty.
 
-## Verification
-- Run `uv run --directory factory factory validate`.
+## Red Flags
+- Duplicating full ADR rationale inside `specs/spec.md`.
+- Leaving unresolved TBDs or open questions while claiming spec completion.
