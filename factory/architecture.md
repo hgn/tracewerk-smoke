@@ -284,6 +284,7 @@ uv run --directory factory factory doctor
 uv run --directory factory factory selftest
 podman build -t localhost/tracewerk-agent:latest -f factory/containers/Containerfile.agent factory
 podman build -t localhost/tracewerk-verify:latest -f factory/containers/Containerfile.verify factory
+uv run --directory factory factory auth-agy   # one-time OAuth login into isolated container keyring
 ```
 Confirm `factory doctor` is 7/7 OK and `factory selftest` is 8/8 PASS.
 
@@ -372,7 +373,7 @@ Commit `tests/component/` to `main` and push both `main` and `holdout/main`.
 **Why:** Building one ticket runs across **three separate containers with fresh context** to avoid context rot and self-review bias:
 1. **`planner`** (`gemini-4-neon-high`) compacts codebase facts and writes a minimal file-exact test-first plan.
 2. **`implementer`** (`gemini-4-hydrogen-high`, the fast, low-cost workhorse and the **only** role that writes `product/`) writes failing ticket tests first, implements the slice, and proves unit + component tests pass.
-3. **`reviewer`** (`claude` / `sonnet`, independent vendor family) runs the two-stage PR review (Stage 1 spec compliance, Stage 2 code quality). On green, GitHub CI auto-merges into `main`. On red, findings loop back to `implementer` (max 3 identical strikes -> `HALT`).
+3. **`reviewer`** (`claude` / `sonnet`, independent vendor family) runs the two-stage PR review (Stage 1 spec compliance, Stage 2 code quality). On green, `factory ticket` posts a compact **Execution Journal** comment (models, elapsed times, attempts, changed files; zero logs in Git) to the PR and enables GitHub auto-merge into `main`. On red, findings loop back to `implementer` (max 3 identical strikes -> `gate:halt` label + comment on the issue).
 
 Run one ticket end-to-end with one command (preview with `--dry-run` first):
 ```bash

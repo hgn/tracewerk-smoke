@@ -8,7 +8,12 @@ import pytest
 from factory.adapters import InvocationSpec, get_adapter
 from factory.config import find_repo_root, load_role_cards, load_roles_config
 from factory.gates import has_open_questions
-from factory.github import create_slice_issues, validate_slices_dag
+from factory.github import (
+    JournalStep,
+    create_slice_issues,
+    format_execution_journal,
+    validate_slices_dag,
+)
 from factory.loop import StrikeTracker, TicketNode, select_next_ticket
 from factory.models import RoleModelConfig
 from factory.podman import (
@@ -51,7 +56,13 @@ def test_adapters_build_and_parse() -> None:
 
     agy = get_adapter("agy")
     cmd = agy.build_command(spec)
-    assert cmd[:4] == ["agy", "--print", "--model", "gemini-4-neon-high"]
+    assert cmd[:4] == [
+        "agy",
+        "--dangerously-skip-permissions",
+        "--model",
+        "gemini-4-neon-high",
+    ]
+    assert cmd[-2:] == ["--print", "Test"]
     res = agy.parse_output(
         "implementer",
         '{"status": "ok", "kind": "handoff", "summary": "done", "req_ids": ["REQ-0001"]}',
@@ -73,7 +84,7 @@ def test_adapters_build_and_parse() -> None:
             schema_path=Path("/workspace/.agents/skills/review-pr/schema.json"),
         )
     )
-    assert claude_cmd[:4] == ["claude", "-p", "--model", "sonnet"]
+    assert claude_cmd[:5] == ["claude", "-p", "--dangerously-skip-permissions", "--model", "sonnet"]
     assert "--no-session-persistence" in claude_cmd
     assert "--json-schema" in claude_cmd
     assert get_adapter("codex").build_command(spec)[0] == "codex"
@@ -174,3 +185,20 @@ def test_create_slice_issues_validates_dag_and_dry_run(repo_root: Path, tmp_path
         ]
     )
     assert any("Cycle" in err for err in cycle_errors)
+
+
+def test_execution_journal_format() -> None:
+    md = format_execution_journal(
+        "7",
+        "ticket/gh-7",
+        1,
+        ["product/src/app.py"],
+        [
+            JournalStep("planner", "agy", "gemini-4-neon-high", "ok", 4.2, "planned"),
+            JournalStep("reviewer", "claude", "sonnet", "ok", 3.1, "approved"),
+        ],
+    )
+    assert "### Execution Journal" in md
+    assert "`ticket/gh-7`" in md
+    assert "4.2s" in md
+    assert "`claude` / `sonnet`" in md

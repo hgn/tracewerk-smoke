@@ -57,7 +57,7 @@ class AgyAdapter:
     def build_command(self, spec: InvocationSpec) -> list[str]:
         cmd = [
             "agy",
-            "--print",
+            "--dangerously-skip-permissions",
             "--model",
             spec.model_cfg.model,
             "--effort",
@@ -69,7 +69,7 @@ class AgyAdapter:
         ]
         if spec.schema_path is not None:
             cmd.extend(["--json-schema", str(spec.schema_path)])
-        cmd.append(spec.prompt)
+        cmd.extend(["--print", spec.prompt])
         return cmd
 
     def parse_output(self, role: str, raw_stdout: str) -> AgentRunResult:
@@ -85,6 +85,7 @@ class ClaudeAdapter:
         cmd = [
             "claude",
             "-p",
+            "--dangerously-skip-permissions",
             "--model",
             spec.model_cfg.model,
             "--effort",

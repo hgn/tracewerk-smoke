@@ -187,3 +187,196 @@ def create_slice_issues(
             raise RuntimeError(msg)
         created.append(res.stdout.strip())
     return created
+
+
+@dataclass(frozen=True)
+class TicketIssue:
+    number: str
+    title: str
+    body: str
+    labels: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class JournalStep:
+    role: str
+    adapter: str
+    model: str
+    status: str
+    elapsed_seconds: float
+    detail: str
+
+
+def fetch_issue(repo_root: Path, issue_number: str) -> TicketIssue:
+    res = _run_gh(
+        ["issue", "view", str(issue_number), "--json", "number,title,body,labels"],
+        cwd=repo_root,
+    )
+    if not res.ok:
+        msg = f"gh issue view #{issue_number} failed: {res.stderr.strip()}"
+        raise RuntimeError(msg)
+    data: dict[str, Any] = json.loads(res.stdout)
+    labels = tuple(str(item["name"]) for item in data.get("labels", []))
+    return TicketIssue(
+        number=str(data["number"]),
+        title=str(data["title"]),
+        body=str(data.get("body", "")),
+        labels=labels,
+    )
+
+
+def set_issue_status(repo_root: Path, issue_number: str, target_status: str) -> None:
+    status_labels = (
+        "status:open",
+        "status:in-progress",
+        "status:in-review",
+        "status:done",
+        "status:blocked",
+    )
+    to_remove = [lbl for lbl in status_labels if lbl != target_status]
+    args = ["issue", "edit", str(issue_number), "--add-label", target_status]
+    for lbl in to_remove:
+        args.extend(["--remove-label", lbl])
+    _run_gh(args, cwd=repo_root)
+
+
+def mark_issue_halt(repo_root: Path, issue_number: str, sender: str, reason: str) -> None:
+    _run_gh(
+        [
+            "issue",
+            "edit",
+            str(issue_number),
+            "--add-label",
+            "gate:halt,status:blocked",
+            "--remove-label",
+            "status:in-progress,status:in-review",
+        ],
+        cwd=repo_root,
+    )
+    comment = (
+        f"{sender} to Human Operator: Halt #{issue_number}\n\n"
+        f"- **Status:** `halt`\n"
+        f"- **Reason:** {reason}\n"
+        f"- **Action:** Resolve in issue, remove `gate:halt`, restore `status:open`, and re-run.\n"
+    )
+    _run_gh(["issue", "comment", str(issue_number), "--body", comment], cwd=repo_root)
+
+
+def format_execution_journal(
+    issue_number: str,
+    branch: str,
+    attempts: int,
+    changed_files: list[str],
+    steps: list[JournalStep],
+) -> str:
+    rows = "\n".join(
+        f"| `{s.role}` | `{s.adapter}` / `{s.model}` | `{s.status}` "
+        f"| {s.elapsed_seconds:.1f}s | {s.detail} |"
+        for s in steps
+    )
+    files_list = ", ".join(f"`{f}`" for f in changed_files) or "none"
+    return (
+        f"Coordinator to Human Operator: Handoff #{issue_number}\n\n"
+        f"### Execution Journal\n"
+        f"- **Branch:** `{branch}`\n"
+        f"- **Attempts:** {attempts}\n"
+        f"- **Changed files:** {files_list}\n\n"
+        f"| Role | Model | Status | Elapsed | Summary |\n"
+        f"| --- | --- | --- | --- | --- |\n"
+        f"{rows}\n"
+    )
+
+
+def commit_and_open_ticket_pr(
+    repo_root: Path,
+    *,
+    issue_number: str,
+    issue_title: str,
+    changed_files: list[str],
+    journal_md: str,
+) -> str:
+    """Create or update ticket/gh-<nr> branch, commit with -s, push, and open/update PR."""
+    branch = f"ticket/gh-{issue_number}"
+    subprocess.run(
+        ["git", "-C", str(repo_root), "checkout", "-B", branch],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    for rel in changed_files:
+        subprocess.run(
+            ["git", "-C", str(repo_root), "add", "--", rel],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    status = subprocess.run(
+        ["git", "-C", str(repo_root), "status", "--porcelain"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    if status.stdout.strip():
+        clean_title = issue_title.removeprefix("[SLICE]").strip()
+        subject = f"product: {clean_title.lower()}"[:72].rstrip(".")
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo_root),
+                "commit",
+                "-s",
+                "-m",
+                subject,
+                "-m",
+                f"Closes #{issue_number}",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    subprocess.run(
+        ["git", "-C", str(repo_root), "push", "-u", "origin", branch],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    existing = _run_gh(
+        ["pr", "list", "--head", branch, "--state", "open", "--json", "url"],
+        cwd=repo_root,
+    )
+    if existing.ok and existing.stdout.strip():
+        prs: list[dict[str, Any]] = json.loads(existing.stdout)
+        if prs:
+            pr_url = str(prs[0]["url"])
+            _run_gh(["pr", "comment", pr_url, "--body", journal_md], cwd=repo_root)
+            return pr_url
+
+    pr_body = f"Closes #{issue_number}\n\n{journal_md}"
+    created = _run_gh(
+        [
+            "pr",
+            "create",
+            "--head",
+            branch,
+            "--base",
+            "main",
+            "--title",
+            issue_title,
+            "--label",
+            "role:implementer",
+            "--body",
+            pr_body,
+        ],
+        cwd=repo_root,
+    )
+    if not created.ok:
+        msg = f"gh pr create failed: {created.stderr.strip()}"
+        raise RuntimeError(msg)
+    return created.stdout.strip()
+
+
+def enable_pr_auto_merge(repo_root: Path, pr_url: str, journal_md: str) -> None:
+    _run_gh(["pr", "comment", pr_url, "--body", journal_md], cwd=repo_root)
+    _run_gh(["pr", "merge", pr_url, "--auto", "--squash", "--delete-branch"], cwd=repo_root)

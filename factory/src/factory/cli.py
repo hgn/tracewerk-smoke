@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import time
 from pathlib import Path
 from typing import Annotated
 
@@ -11,9 +12,21 @@ import typer
 from factory.adapters import InvocationSpec, get_adapter
 from factory.config import find_repo_root, load_budgets_config, load_role_cards, load_roles_config
 from factory.gates import run_entry_gate, run_exit_gate, run_ticket_gate
-from factory.github import create_slice_issues, export_feature_snapshot, init_github_labels
+from factory.github import (
+    JournalStep,
+    commit_and_open_ticket_pr,
+    create_slice_issues,
+    enable_pr_auto_merge,
+    export_feature_snapshot,
+    fetch_issue,
+    format_execution_journal,
+    init_github_labels,
+    mark_issue_halt,
+    set_issue_status,
+)
 from factory.loop import StrikeTracker
 from factory.podman import (
+    FACTORY_AGY_HOME,
     apply_verified_changes,
     build_podman_command,
     checkout_holdout_worktree,
@@ -218,6 +231,50 @@ def create_issues(
         typer.echo(line)
 
 
+@app.command("auth-agy")
+def auth_agy(
+    repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
+) -> None:
+    """One-time interactive agy OAuth login into an isolated factory container keyring."""
+    root = _root(repo_root)
+    if not podman_available():
+        typer.echo("ERROR: podman is not installed locally.", err=True)
+        raise typer.Exit(code=1)
+    agy_bin = shutil.which("agy")
+    if agy_bin is None:
+        typer.echo("ERROR: agy binary not found in PATH.", err=True)
+        raise typer.Exit(code=1)
+
+    FACTORY_AGY_HOME.mkdir(parents=True, exist_ok=True)
+    image = load_budgets_config(root).container.image_agent
+    cmd = [
+        "podman",
+        "run",
+        "--rm",
+        "-it",
+        "--userns=keep-id",
+        "--network=host",
+        "-e",
+        "HOME=/home/agent",
+        "-e",
+        "FACTORY_START_KEYRING=1",
+        "-v",
+        f"{FACTORY_AGY_HOME}:/home/agent:rw",
+        "-v",
+        f"{Path(agy_bin).resolve()}:/usr/local/bin/agy:ro",
+        image,
+        "agy",
+        "--model",
+        "gemini-4-hydrogen-low",
+        "--print",
+        "Reply with OK",
+    ]
+    typer.echo(f"Starting one-time agy OAuth login into isolated keyring ({FACTORY_AGY_HOME})...")
+    proc = subprocess.run(cmd, check=False)
+    if proc.returncode != 0:
+        raise typer.Exit(code=proc.returncode)
+
+
 @app.command()
 def grill(
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
@@ -307,7 +364,12 @@ def _execute_role(
         auto_wt = checkout_holdout_worktree(root)
         effective_holdout = auto_wt
 
-    staged = stage_workspace(root, card, holdout_root=effective_holdout)
+    staged = stage_workspace(
+        root,
+        card,
+        holdout_root=effective_holdout,
+        adapter=model_cfg.adapter,
+    )
     commit_msg: str | None = None
     try:
         pod_cmd = build_podman_command(root, card, staged, inner_cmd)
@@ -364,9 +426,12 @@ def run(
 def ticket(
     issue: Annotated[str, typer.Option("--issue", help="GitHub issue number (e.g. 12)")],
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
+    no_github: Annotated[
+        bool, typer.Option("--no-github", help="Skip GitHub branch/PR/label updates")
+    ] = False,
     repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
 ) -> None:
-    """Run one vertical slice through planner -> implementer -> reviewer with 3-strikes HALT."""
+    """Run one vertical slice (planner -> implementer -> PR -> reviewer) with 3-strikes HALT."""
     root = _root(repo_root)
     gate = run_ticket_gate(root)
     if not gate.ok and not dry_run:
@@ -374,13 +439,24 @@ def ticket(
             typer.echo(f"ERROR: {msg}", err=True)
         raise typer.Exit(code=1)
 
+    roles_cfg = load_roles_config(root)
     max_strikes = load_budgets_config(root).loop.max_strikes_same_finding
     tracker = StrikeTracker(max_strikes=max_strikes)
+    journal_steps: list[JournalStep] = []
 
+    issue_title = f"[SLICE] Issue #{issue}"
+    issue_context = f"GitHub issue #{issue}"
+    if not dry_run and not no_github:
+        gh_issue = fetch_issue(root, issue)
+        issue_title = gh_issue.title
+        issue_context = f"GitHub issue #{gh_issue.number}: {gh_issue.title}\n\n{gh_issue.body}"
+        set_issue_status(root, issue, "status:in-progress")
+
+    t0 = time.monotonic()
     plan_payload, _ = _execute_role(
         root,
         "planner",
-        f"Research codebase and produce a minimal test-first plan for GitHub issue #{issue}.",
+        f"Research codebase and produce a minimal test-first plan for:\n\n{issue_context}",
         skill="plan-ticket",
         issue=issue,
         dry_run=dry_run,
@@ -406,23 +482,66 @@ def ticket(
         typer.echo(f"[3/3 reviewer]    {rev_payload['dry_run_command']}")
         return
 
+    plan_cfg = roles_cfg.roles["planner"]
+    journal_steps.append(
+        JournalStep(
+            role="planner",
+            adapter=plan_cfg.adapter,
+            model=plan_cfg.model,
+            status=str(plan_payload.get("status", "unknown")),
+            elapsed_seconds=time.monotonic() - t0,
+            detail=str(plan_payload.get("summary", ""))[:120],
+        )
+    )
     if plan_payload.get("status") == "halt":
-        typer.echo(f"HALT in planner: {plan_payload.get('summary')}", err=True)
+        reason = str(plan_payload.get("summary", "planner halted"))
+        if not no_github:
+            mark_issue_halt(root, issue, "planner", reason)
+        typer.echo(f"HALT in planner: {reason}", err=True)
         raise typer.Exit(code=2)
 
     feedback = ""
+    pr_url = ""
+    branch = f"ticket/gh-{issue}"
+    impl_cfg = roles_cfg.roles["implementer"]
+    rev_cfg = roles_cfg.roles["reviewer"]
+
     for attempt in range(1, max_strikes + 1):
+        t_impl = time.monotonic()
         impl_prompt = (
-            f"Implement issue #{issue} from this plan:\n{json.dumps(plan_payload)}"
+            f"Implement {issue_context}\n\nApproved plan:\n{json.dumps(plan_payload)}"
             + (f"\n\nFix these reviewer findings:\n{feedback}" if feedback else "")
         )
-        impl_payload, changed = _execute_role(
-            root, "implementer", impl_prompt, issue=issue
+        impl_payload, changed = _execute_role(root, "implementer", impl_prompt, issue=issue)
+        journal_steps.append(
+            JournalStep(
+                role="implementer",
+                adapter=impl_cfg.adapter,
+                model=impl_cfg.model,
+                status=str(impl_payload.get("status", "unknown")),
+                elapsed_seconds=time.monotonic() - t_impl,
+                detail=f"attempt {attempt}: {str(impl_payload.get('summary', ''))[:100]}",
+            )
         )
         if impl_payload.get("status") == "halt":
-            typer.echo(f"HALT in implementer: {impl_payload.get('summary')}", err=True)
+            reason = str(impl_payload.get("summary", "implementer halted"))
+            if not no_github:
+                mark_issue_halt(root, issue, "implementer", reason)
+            typer.echo(f"HALT in implementer: {reason}", err=True)
             raise typer.Exit(code=2)
 
+        if not no_github:
+            set_issue_status(root, issue, "status:in-review")
+            journal_md = format_execution_journal(issue, branch, attempt, changed, journal_steps)
+            pr_url = commit_and_open_ticket_pr(
+                root,
+                issue_number=issue,
+                issue_title=issue_title,
+                changed_files=changed,
+                journal_md=journal_md,
+            )
+
+        t_rev = time.monotonic()
         rev_payload, _ = _execute_role(
             root,
             "reviewer",
@@ -430,21 +549,39 @@ def ticket(
             skill="review-pr",
             issue=issue,
         )
+        journal_steps.append(
+            JournalStep(
+                role="reviewer",
+                adapter=rev_cfg.adapter,
+                model=rev_cfg.model,
+                status=str(rev_payload.get("status", "unknown")),
+                elapsed_seconds=time.monotonic() - t_rev,
+                detail=f"attempt {attempt}: {str(rev_payload.get('summary', ''))[:100]}",
+            )
+        )
         if rev_payload.get("status") == "ok":
+            if not no_github and pr_url:
+                final_journal = format_execution_journal(
+                    issue, branch, attempt, changed, journal_steps
+                )
+                enable_pr_auto_merge(root, pr_url, final_journal)
             typer.echo(f"OK: issue #{issue} approved by reviewer on attempt {attempt}.")
             return
 
         summary = str(rev_payload.get("summary", "review failed"))
         strikes, should_halt = tracker.record(f"GH-{issue}", summary)
         if should_halt:
-            typer.echo(
-                f"HALT: issue #{issue} hit {strikes} identical findings ({summary}).",
-                err=True,
-            )
+            reason = f"{strikes} identical reviewer findings: {summary}"
+            if not no_github:
+                mark_issue_halt(root, issue, "reviewer", reason)
+            typer.echo(f"HALT: issue #{issue} hit {reason}", err=True)
             raise typer.Exit(code=2)
         feedback = json.dumps(rev_payload.get("findings", []))
 
-    typer.echo(f"HALT: issue #{issue} exceeded max attempts ({max_strikes}).", err=True)
+    reason = f"exceeded max attempts ({max_strikes})"
+    if not no_github:
+        mark_issue_halt(root, issue, "coordinator", reason)
+    typer.echo(f"HALT: issue #{issue} {reason}.", err=True)
     raise typer.Exit(code=2)
 
 

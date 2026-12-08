@@ -18,12 +18,63 @@ FORBIDDEN_ENV_KEYS: tuple[str, ...] = (
 )
 
 
+FACTORY_AGY_HOME = Path.home() / ".local/share/tracewerk-factory/agy-home"
+
+
 @dataclass(frozen=True)
 class StagedWorkspace:
     root: Path
     ro_mounts: list[tuple[Path, str]]
     rw_mounts: list[tuple[Path, str]]
     before_hashes: dict[str, str]
+    agent_home: Path | None = None
+    cli_binary: tuple[Path, str] | None = None
+    start_keyring: bool = False
+
+
+def _stage_adapter_runtime(
+    stage_dir: Path, adapter: str
+) -> tuple[Path, tuple[Path, str] | None, bool]:
+    """Stage minimal per-adapter auth into an ephemeral HOME and resolve host CLI binary."""
+    agent_home = stage_dir / "home"
+    agent_home.mkdir(parents=True, exist_ok=True)
+    start_keyring = False
+
+    host_bin_str = shutil.which(adapter)
+    cli_binary: tuple[Path, str] | None = None
+    if host_bin_str is not None:
+        real_bin = Path(host_bin_str).resolve()
+        cli_binary = (real_bin, f"/usr/local/bin/{adapter}")
+
+    host_home = Path.home()
+    if adapter == "claude":
+        for rel in (".claude/.credentials.json", ".claude.json"):
+            src = host_home / rel
+            if src.is_file():
+                dst = agent_home / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+    elif adapter == "agy":
+        start_keyring = True
+        if FACTORY_AGY_HOME.is_dir():
+            _copy_without_git(FACTORY_AGY_HOME, agent_home)
+        for rel in (
+            ".gemini/antigravity-cli/jetski_state.pbtxt",
+            ".gemini/antigravity-cli/installation_id",
+            ".gemini/antigravity-cli/settings.json",
+        ):
+            src = host_home / rel
+            dst = agent_home / rel
+            if src.is_file() and not dst.exists():
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+        for rel_dir in (".gemini/config", ".config/antigravity"):
+            src_dir = host_home / rel_dir
+            dst_dir = agent_home / rel_dir
+            if src_dir.is_dir() and not dst_dir.exists():
+                _copy_without_git(src_dir, dst_dir)
+
+    return agent_home, cli_binary, start_keyring
 
 
 def _copy_without_git(src: Path, dst: Path) -> None:
@@ -58,6 +109,7 @@ def stage_workspace(
     *,
     holdout_root: Path | None = None,
     staging_parent: Path | None = None,
+    adapter: str | None = None,
 ) -> StagedWorkspace:
     stage_dir = Path(tempfile.mkdtemp(prefix=f"factory-{card.role}-", dir=staging_parent))
     ro_mounts: list[tuple[Path, str]] = []
@@ -114,11 +166,20 @@ def stage_workspace(
         rw_mounts.append((dst, f"/workspace/{rel}"))
         before_hashes.update(_snapshot_tree_hashes(dst, rel))
 
+    agent_home: Path | None = None
+    cli_binary: tuple[Path, str] | None = None
+    start_keyring = False
+    if adapter is not None:
+        agent_home, cli_binary, start_keyring = _stage_adapter_runtime(stage_dir, adapter)
+
     return StagedWorkspace(
         root=stage_dir,
         ro_mounts=ro_mounts,
         rw_mounts=rw_mounts,
         before_hashes=before_hashes,
+        agent_home=agent_home,
+        cli_binary=cli_binary,
+        start_keyring=start_keyring,
     )
 
 
@@ -140,11 +201,12 @@ def build_podman_command(
         "podman",
         "run",
         "--rm",
+        "--userns=keep-id",
         "--read-only",
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges",
         "--tmpfs",
-        "/tmp:rw,noexec,nosuid,size=512m",
+        "/tmp:rw,nosuid,nodev,size=512m",
         f"--memory={budgets.container.memory_limit}",
         f"--cpus={budgets.container.cpu_limit}",
         f"--pids-limit={budgets.container.pids_limit}",
@@ -154,6 +216,15 @@ def build_podman_command(
 
     if card.network == "none":
         cmd.append("--network=none")
+
+    if staged.agent_home is not None:
+        cmd.extend(["-v", f"{staged.agent_home}:/home/agent:rw", "-e", "HOME=/home/agent"])
+    if staged.start_keyring:
+        cmd.extend(["-e", "FACTORY_START_KEYRING=1"])
+
+    if staged.cli_binary is not None:
+        host_bin, container_bin = staged.cli_binary
+        cmd.extend(["-v", f"{host_bin}:{container_bin}:ro"])
 
     for host_path, container_path in staged.ro_mounts:
         cmd.extend(["-v", f"{host_path}:{container_path}:ro"])
