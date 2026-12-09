@@ -1,0 +1,12 @@
+{
+  "baseline": "baseline-1",
+  "frozen_at": "2026-12-09T08:28:53Z",
+  "files": {
+    "specs/adr/0001-python-cli.md": "b4a8d2d939e691b9c2cad4e80fc3351d56c17637925a215cd278bfab415ca4c3",
+    "specs/adr/README.md": "5215cb7da178a8de9fedc0fbfd8484cda5a9e8c9baf14818f9d19a280f61d9c7",
+    "specs/glossary.yaml": "e06193ead570c7f8e165de5f4c04dfca04882c5780e89a82284ab318b6ee78a2",
+    "specs/hlr.yaml": "4e03580660d1791e3d1dcaca8c19048bbcc2b514d129cf0d3ae857c39eb410c6",
+    "specs/requirements.yaml": "57f85cb7d23fc82a4b5f9e5d2b16d16454b2f151678503d44b06a90d5bdf89c8",
+    "specs/spec.md": "b43c6fc71ac3205f41209a0431650c986268972d3536e986c622d3d4c53d31f4"
+  }
+}

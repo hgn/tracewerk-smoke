@@ -1,2 +1,13 @@
-# Approved domain glossary. Only these terms are allowed in specs, code, and tests.
-terms: []
+terms:
+  - term: slug
+    definition: Lowercase ASCII string of word runs separated by single hyphens with no leading or trailing hyphens.
+    forbidden_aliases: [permalink, url-token]
+  - term: word
+    definition: Maximal contiguous run of ASCII characters matching [a-z0-9] after lowercasing.
+    forbidden_aliases: [lexeme]
+  - term: separator
+    definition: Any character outside ASCII [a-z0-9] after lowercasing, including whitespace, punctuation, and non-ASCII characters.
+    forbidden_aliases: [delimiter]
+  - term: resulting slug
+    definition: The final slug after conversion and optional truncation plus trailing-hyphen removal.
+    forbidden_aliases: [effective slug]

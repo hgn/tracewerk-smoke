@@ -1,3 +1,26 @@
-# High-level requirements (HLR-NNNN), maintained by humans only.
-# Populate only after the factory passes `factory selftest`.
-hlr: []
+hlr:
+  - id: HLR-0001
+    title: Convert input text into a URL slug
+    statement: >-
+      On Linux, the CLI invoked as `python3 -m slugify` accepts either one
+      positional argument or UTF-8 standard input (positional wins if both are
+      present), converts ASCII A-Z to a-z (non-ASCII characters are always
+      separators), joins maximal ASCII `[a-z0-9]+` word runs with single
+      hyphens, and when the resulting slug is non-empty writes `<slug>\n` to
+      stdout with empty stderr and exit code 0.
+  - id: HLR-0002
+    title: Truncate slugs with optional maximum length
+    statement: >-
+      The CLI supports an optional `--max-len N` or `--max-len=N` flag (default
+      unlimited) where N is an ASCII base-10 integer >= 1 (digits 0-9 only),
+      cutting the slug to at most N characters and stripping trailing hyphens.
+  - id: HLR-0003
+    title: Reject invalid usage and empty resulting slugs
+    statement: >-
+      Any usage or input error (unknown flag including -h/--help, extra
+      positional argument, invalid UTF-8 input, invalid `--max-len`, or empty
+      resulting slug) writes a non-empty message to stderr, writes nothing to
+      stdout, and exits with code 2.
+non_goals:
+  - No Unicode transliteration or Unicode case-folding.
+  - No custom separators, file mode, batch mode, or config files.

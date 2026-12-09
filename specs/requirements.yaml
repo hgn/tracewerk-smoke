@@ -1,2 +1,44 @@
-# Derived requirements (REQ-NNNN). Each item must reference a parent_id in specs/hlr.yaml.
-requirements: []
+requirements:
+  - id: REQ-0001
+    parent_id: HLR-0001
+    title: Convert positional text into lowercase ASCII slug
+    statement: >-
+      Given one positional argument, lowercase ASCII A-Z only, treat every
+      character outside `[a-z0-9]` (including non-ASCII) as a separator, join
+      words with `-`, and write `<slug>\n` to stdout with empty stderr and exit 0.
+    verification: component
+    criterion: "Input \"Don't Panic! 42\" writes 'don-t-panic-42\\n', empty stderr, exit 0."
+  - id: REQ-0002
+    parent_id: HLR-0001
+    title: Read UTF-8 stdin when no positional argument is given
+    statement: >-
+      With zero positional arguments, read UTF-8 stdin and write `<slug>\n` with
+      empty stderr and exit 0; if positional and stdin are both given, positional
+      wins.
+    verification: component
+    criterion: "Piped 'Hello\\nWorld' exits 0 with 'hello-world\\n'; positional overrides stdin."
+  - id: REQ-0003
+    parent_id: HLR-0002
+    title: Truncate slug to --max-len without trailing hyphen
+    statement: >-
+      With `--max-len N` or `--max-len=N` (ASCII digits only, integer >= 1;
+      default unlimited), cut the slug to at most N chars and strip trailing `-`.
+    verification: component
+    criterion: "'hello-world' --max-len 6 gives 'hello\\n'; --max-len=8 gives 'hello-wo\\n'."
+  - id: REQ-0004
+    parent_id: HLR-0003
+    title: Reject invalid flags, extra args, bad --max-len, and invalid UTF-8
+    statement: >-
+      On unknown flags (including `-h`/`--help` and prefix abbreviations), extra
+      positional args, invalid UTF-8 stdin or argv, or non-positive/non-digit
+      `--max-len`, write non-empty stderr, empty stdout, and exit 2.
+    verification: component
+    criterion: "Each invalid invocation exits 2 with empty stdout and non-empty stderr."
+  - id: REQ-0005
+    parent_id: HLR-0003
+    title: Reject empty resulting slug with exit code 2
+    statement: >-
+      When the resulting slug is empty (empty input, spaces, or separators such
+      as '!!!' or non-ASCII only), write non-empty stderr, empty stdout, exit 2.
+    verification: acceptance
+    criterion: "Inputs '', '   ', and '!!!' all exit 2 with empty stdout and non-empty stderr."

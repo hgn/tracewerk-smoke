@@ -1,14 +1,13 @@
-# Language-agnostic product build, test, and verification profile.
-# Populate during Baseline 1 once the target language and build system are frozen in an ADR.
+# Product profile for the slugify smoke test.
 
 [product]
-name = "tracewerk"
-language = "unconfigured"
-artifact = ""
+name = "slugify"
+language = "python"
+artifact = "product/src/slugify/__main__.py"
 
 [commands]
 build = []
-unit_test = []
-component_test = []
-holdout_test = []
-lint = []
+unit_test = ["pytest", "product/tests"]
+component_test = ["pytest", "tests/component"]
+holdout_test = ["pytest", "holdout/tests"]
+lint = ["ruff", "check", "product"]
