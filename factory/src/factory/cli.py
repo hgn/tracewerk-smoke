@@ -4,6 +4,7 @@ import json
 import shutil
 import subprocess
 import time
+import webbrowser
 from pathlib import Path
 from typing import Annotated
 
@@ -56,6 +57,12 @@ from factory.podman import (
 )
 from factory.ratchet import evaluate_ratchet, update_ratchet
 from factory.selftest import run_selftest
+from factory.status import (
+    collect_project_snapshot,
+    format_mission_control_markdown,
+    format_status_text,
+    write_dashboard_html,
+)
 from factory.validate import validate_git_diff, validate_repo
 
 app = typer.Typer(
@@ -584,10 +591,10 @@ def ticket(
         record_ticket_metric(root, metric)
         if not no_github:
             try:
-                dashboard = format_kpi_dashboard(root.name, load_ticket_metrics(root))
-                sync_kpi_dashboard_issue(root, dashboard)
+                snap = collect_project_snapshot(root, include_github=True)
+                sync_kpi_dashboard_issue(root, format_mission_control_markdown(snap))
             except RuntimeError as kpi_exc:
-                typer.echo(f"WARNING: failed to sync KPI dashboard issue: {kpi_exc}", err=True)
+                typer.echo(f"WARNING: failed to sync Mission Control issue: {kpi_exc}", err=True)
 
     def halt_on_step_error(role: str, started_at: float, attempt_num: int, exc: Exception) -> None:
         cfg = roles_cfg.roles[role]
@@ -928,25 +935,72 @@ def ticket(
 
 
 @app.command()
+def status(
+    sync_github: Annotated[
+        bool,
+        typer.Option("--sync-github", help="Update the pinned [DASHBOARD] Factory Mission Control"),
+    ] = False,
+    offline: Annotated[
+        bool,
+        typer.Option("--offline", help="Skip GitHub issue/PR queries and read local repo only"),
+    ] = False,
+    repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
+) -> None:
+    """Show current phase, HLR/REQ/slice progress, KPIs, and the single next recommended command."""
+    root = _root(repo_root)
+    snap = collect_project_snapshot(root, include_github=not offline)
+    typer.echo(format_status_text(snap))
+    if sync_github:
+        try:
+            url = sync_kpi_dashboard_issue(root, format_mission_control_markdown(snap))
+        except RuntimeError as exc:
+            typer.echo(f"ERROR: {exc}", err=True)
+            raise typer.Exit(code=1) from None
+        typer.echo(f"Synced Mission Control issue: {url}", err=True)
+
+
+@app.command()
+def dashboard(
+    open_browser: Annotated[
+        bool,
+        typer.Option("--open", help="Open the generated HTML Mission Control in your browser"),
+    ] = False,
+    offline: Annotated[
+        bool,
+        typer.Option("--offline", help="Skip GitHub issue/PR queries and read local repo only"),
+    ] = False,
+    out_file: Annotated[Path | None, typer.Option("--out-file")] = None,
+    repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
+) -> None:
+    """Generate a self-contained single-file HTML Mission Control dashboard outside Git."""
+    root = _root(repo_root)
+    snap = collect_project_snapshot(root, include_github=not offline)
+    target = write_dashboard_html(root, snap, out_file=out_file)
+    typer.echo(f"Dashboard written to: {target}")
+    if open_browser:
+        webbrowser.open(target.resolve().as_uri())
+
+
+@app.command()
 def kpi(
     sync_github: Annotated[
         bool,
-        typer.Option("--sync-github", help="Update the pinned [DASHBOARD] Factory KPIs issue"),
+        typer.Option("--sync-github", help="Update the pinned [DASHBOARD] Factory Mission Control"),
     ] = False,
     repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
 ) -> None:
     """Display central factory KPIs (first-pass yield, HALT rate, durations, tokens, cost)."""
     root = _root(repo_root)
     metrics = load_ticket_metrics(root)
-    dashboard = format_kpi_dashboard(root.name, metrics)
-    typer.echo(dashboard)
+    typer.echo(format_kpi_dashboard(root.name, metrics))
     if sync_github:
         try:
-            url = sync_kpi_dashboard_issue(root, dashboard)
+            snap = collect_project_snapshot(root, include_github=True)
+            url = sync_kpi_dashboard_issue(root, format_mission_control_markdown(snap))
         except RuntimeError as exc:
             typer.echo(f"ERROR: {exc}", err=True)
             raise typer.Exit(code=1) from None
-        typer.echo(f"Synced KPI dashboard issue: {url}", err=True)
+        typer.echo(f"Synced Mission Control issue: {url}", err=True)
 
 
 @app.command()

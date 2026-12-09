@@ -8,7 +8,10 @@ from typing import Any
 
 from factory.metrics import format_cost, format_duration, format_tokens
 
-KPI_DASHBOARD_TITLE = "[DASHBOARD] Factory KPIs"
+KPI_DASHBOARD_TITLE = "[DASHBOARD] Factory Mission Control"
+_LEGACY_DASHBOARD_TITLES: frozenset[str] = frozenset(
+    {KPI_DASHBOARD_TITLE, "[DASHBOARD] Factory KPIs"}
+)
 
 FACTORY_LABELS: tuple[tuple[str, str, str], ...] = (
     ("status:open", "0e8a16", "Ticket ready for implementation"),
@@ -546,7 +549,7 @@ def sync_kpi_dashboard_issue(repo_root: Path, dashboard_md: str) -> str:
     if listed.ok and listed.stdout.strip():
         items: list[dict[str, Any]] = json.loads(listed.stdout)
         for item in items:
-            if str(item.get("title", "")) == KPI_DASHBOARD_TITLE:
+            if str(item.get("title", "")) in _LEGACY_DASHBOARD_TITLES:
                 number = str(item["number"])
                 url = str(item["url"])
                 edit_res = _run_gh(
@@ -556,12 +559,14 @@ def sync_kpi_dashboard_issue(repo_root: Path, dashboard_md: str) -> str:
                         "PATCH",
                         f"repos/{{owner}}/{{repo}}/issues/{number}",
                         "-f",
+                        f"title={KPI_DASHBOARD_TITLE}",
+                        "-f",
                         f"body={dashboard_md}",
                     ],
                     cwd=repo_root,
                 )
                 if not edit_res.ok:
-                    msg = f"Failed to update KPI dashboard issue #{number}: {edit_res.stderr}"
+                    msg = f"Failed to update Mission Control issue #{number}: {edit_res.stderr}"
                     raise RuntimeError(msg)
                 return url
 

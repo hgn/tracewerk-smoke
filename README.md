@@ -22,4 +22,4 @@ uv run --directory factory factory validate
 uv run --directory factory factory selftest
 ```
 
-See [AGENTS.md](AGENTS.md), [factory/architecture.md](factory/architecture.md), and [factory/decisions.md](factory/decisions.md).
+See [AGENTS.md](AGENTS.md), [factory/README.md](factory/README.md), and [factory/decisions.md](factory/decisions.md).

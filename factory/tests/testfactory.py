@@ -49,6 +49,13 @@ from factory.podman import (
     stage_workspace,
 )
 from factory.selftest import run_selftest
+from factory.status import (
+    collect_project_snapshot,
+    format_mission_control_markdown,
+    format_status_text,
+    render_dashboard_html,
+    write_dashboard_html,
+)
 from factory.validate import validate_changed_paths, validate_repo
 
 
@@ -283,7 +290,7 @@ def test_selftest_passes_when_baseline_lock_exists(repo_root: Path, tmp_path: Pa
         "README.md",
         ".agents",
         "specs",
-        "factory/architecture.md",
+        "factory/README.md",
         "factory/config",
         "factory/registry",
     ):
@@ -560,7 +567,7 @@ def test_language_agnostic_product_profiles_go_and_typescript(
             "README.md",
             ".agents",
             "specs",
-            "factory/architecture.md",
+            "factory/README.md",
             "factory/config",
             "factory/registry",
         ):
@@ -693,3 +700,31 @@ def test_ticket_halts_and_posts_journal_on_step_runtime_error(
     assert len(pr_updates) == 1
     assert pr_updates[0][0].endswith("/pull/42")
     assert len(pr_comments) == 1
+
+
+def test_mission_control_status_mermaid_and_html_dashboard(
+    repo_root: Path, tmp_path: Path
+) -> None:
+    snap = collect_project_snapshot(
+        repo_root,
+        include_github=False,
+        metrics_dir=tmp_path / "metrics",
+    )
+    txt = format_status_text(snap)
+    assert "FACTORY STATUS:" in txt
+    assert "NEXT ACTION:" in txt
+    assert "RUN:" in txt
+
+    mc_md = format_mission_control_markdown(snap)
+    assert "# Factory Mission Control" in mc_md
+    assert "```mermaid" in mc_md
+    assert "flowchart LR" in mc_md
+
+    html_doc = render_dashboard_html(snap)
+    assert "<!doctype html>" in html_doc
+    assert "Slice Kanban Board" in html_doc
+    assert "Requirements Traceability" in html_doc
+
+    out = write_dashboard_html(repo_root, snap, out_file=tmp_path / "dash.html")
+    assert out.is_file()
+    assert "Factory Mission Control" in out.read_text(encoding="utf-8")

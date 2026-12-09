@@ -1,6 +1,6 @@
-# Factory Architecture
+# Tracewerk Software Factory
 
-Design and operating guide for the **Tracewerk** agentic software factory: simple structures, physical isolation, zero rot, and long-term autonomous operation.
+Central design and operating guide for the **Tracewerk** agentic software factory: simple structures, physical isolation, zero rot, clear visibility, and long-term autonomous operation.
 
 ## 1. Repository Layout and Container Isolation
 
@@ -49,7 +49,7 @@ Hard rule: **Author != Verifier != Merger**, and **builder model family != verif
 Agents **never talk directly to each other** and never poll GitHub in a background loop:
 - **Trigger (push or manual, zero polling):** Run `factory ticket --issue <nr>` locally, or attach the GitHub label `run:agent` (or trigger `dispatch.yml` in `ticket` mode) to dispatch to your self-hosted Podman runner.
 - **Gate 2 (`Ticket Gate`):** Before any slice runs, the host verifies `specs/baseline.lock.json` (SHA-256 intact) and confirms `## Open Questions` is empty.
-- **Host-mediated handoffs (`planner` -> `implementer` -> `reviewer`):** Each role runs in its own ephemeral container and returns JSON validated directly against its skill `schema.json`. On `changes_requested`, the host loops findings to a fresh `implementer` container up to `max_iterations_per_ticket` or `max_runtime_seconds_per_run`, halting early after 3 structurally identical findings (`(rule_or_req, location)`). Provider quota or rate-limit errors exit cleanly with code `3` (`PAUSED`) instead of consuming strikes or setting `gate:halt`.
+- **Host-mediated handoffs (`planner` -> `implementer` -> `reviewer`):** Each role runs in its own ephemeral container (with `pytest` and `ruff` preinstalled in `/opt/tools/bin`) and returns JSON validated directly against its skill `schema.json`. On `changes_requested`, the host loops findings to a fresh `implementer` container up to `max_iterations_per_ticket` or `max_runtime_seconds_per_run`, halting early after 3 structurally identical findings (`(rule_or_req, location)`). Provider quota errors pause with exit code `3`; expired OAuth sessions pause with exit code `4` without burning strikes or setting `gate:halt`.
 
 ### Role Responsibilities and Mount Matrix
 
@@ -154,14 +154,31 @@ Running `implementer` and tests in containers is obvious. Putting read-only role
 | **3. MicroVMs (Firecracker / Kata)** | Separate Linux kernel per run | Defends even against kernel exploits | Heavy host setup for a single-machine factory |
 | **4. Plain Git worktrees + CI guards** | Host worktrees; `pr-gate.yml` checks diffs afterward | Zero sandbox setup | Cannot prevent read-leaks (`holdout/main`, `~/.ssh`) or destructive commands |
 
-## 5. How to Get Started (Empty Factory to First Release)
+## 5. Visibility, Mission Control, and Central KPIs
+
+Every human operator should see in 3 seconds where the project stands, what is done, what is blocked, and what single command comes next, with zero running servers and zero log bloat in Git:
+
+| View | Command | What It Shows |
+| --- | --- | --- |
+| **Terminal compass** | `uv run --directory factory factory status` | Current phase (1 to 5), slice progress bar, HLR/REQ/ticket status, KPI summary, and the single next recommended command |
+| **GitHub Mission Control** | `uv run --directory factory factory status --sync-github` | One pinned GitHub issue (`[DASHBOARD] Factory Mission Control`) updated in-place with a colored Mermaid traceability graph (`HLR -> REQ -> Slice / PR`), ticket table, and KPIs |
+| **Local HTML Mission Control** | `uv run --directory factory factory dashboard --open` | Self-contained single-file HTML dashboard (`~/.local/share/tracewerk-factory/dashboards/`) with 5-phase stepper, KPI cards, Kanban board, and traceability matrix |
+| **Central KPI report** | `uv run --directory factory factory kpi` | First-pass yield, HALT rate, average duration, token usage, and tracked cost aggregated from `~/.local/share/tracewerk-factory/metrics/<repo>.jsonl` |
+
+![Local HTML Mission Control dashboard showing next action, 5-phase stepper, KPI cards, slice Kanban board, and requirements traceability](assets/mission-control-dashboard.png)
+
+Every pull request opened by `factory ticket` also updates its PR body **in-place** (no repetitive comment spam) with a status alert banner, 4-column KPI bar, pipeline timeline, changed files, and collapsible full step notes:
+
+![In-place Pull Request Run Summary showing approval alert, KPI summary bar, pipeline timeline, and changed files](assets/pr-run-summary.png)
+
+## 6. How to Get Started (Empty Factory to First Release)
 
 Follow these 9 steps in order when `specs/` and `product/` are empty. Never skip Gate 1 or `factory selftest`.
 
 ### Quick Checklist (Once the Bare-Metal Factory Is Ready)
-1. **5-minute one-time setup:** Run `uv run --directory factory factory auth-agy` (isolated container OAuth), create GitHub Milestone `baseline-1`, and enable branch protection on `main` + environment `release-approval`.
+1. **5-minute one-time setup:** Run `factory auth-agy` and `factory auth-claude` (isolated OAuth homes with automatic refresh-token persistence), create GitHub Milestone `baseline-1`, and enable branch protection on `main` + environment `release-approval`.
 2. **Start small (Baseline 1):** Collect 5 to 10 rough bullet notes (core problem, first user flow, platform, non-goals). Start a fresh interactive session with `/grill-me` to turn them into 4 to 6 crisp `HLR-0001`..`HLR-0006` entries, then review and commit `specs/hlr.yaml`.
-3. **Run the full loop (Steps 4 to 8):** `spec-auditor` (`review-hlr`) -> `factory grill` (`specifier`, populating `specs/` and `factory/config/product.toml`) -> `consistency-check` -> `factory gate entry` -> `ticket-slicer` + `create-issues` + blind tests -> `factory ticket --issue 1 --no-auto-merge` and inspect the PR Execution Journal.
+3. **Run the full loop (Steps 4 to 8):** `spec-auditor` (`review-hlr`) -> `factory grill` (`specifier`, populating `specs/` and `factory/config/product.toml`) -> `consistency-check` -> `factory gate entry` -> `ticket-slicer` + `create-issues` + blind tests -> `factory ticket --issue 1 --no-auto-merge` and inspect `factory status` and the PR Run Summary.
 
 > [!TIP]
 > **Recommended Dry Run Before Your Real Product:** Before authoring real product specs, run a tiny 2-HLR throwaway CLI (for example, a 2-ticket `slugify` tool) end-to-end through the factory to catch host, auth, or container issues early. Use a disposable GitHub repo (`<repo>-smoke`) or a temporary local branch with `--no-github` instead of `git reset --hard` on `main` so your real repo stays clean and starts at Issue `#1`. Cherry-pick any factory fixes back to `main`, then delete the smoke repo or branch.
@@ -227,7 +244,7 @@ uv run --directory factory factory run holdout-test-author --skill write-holdout
 Commit `tests/component/` to `main` and push both `main` and `holdout/main`.
 
 ### Step 8: Run the Inner Ticket Loop (Build Product Code)
-Each ticket runs in three separate fresh containers (`planner` -> `implementer` -> `reviewer`), posts a compact **Execution Journal** (models, elapsed time, usage, reviewer verdict, auto-merge status; zero logs in Git) to the PR, and enables auto-merge on approval:
+Each ticket runs in three separate fresh containers (`planner` -> `implementer` -> `reviewer`), updates the PR body **in-place** with a compact **Factory Run Summary** (status alert, KPI bar, timeline, changed files; zero logs in Git), records central KPIs, syncs the pinned Mission Control issue, and enables auto-merge on approval:
 ```bash
 uv run --directory factory factory ticket --issue 1 --dry-run
 uv run --directory factory factory ticket --issue 1 --no-auto-merge   # recommended for first 5 slices
@@ -238,7 +255,7 @@ uv run --directory factory factory ticket --issue 1                   # enables 
 ### Step 9: Exit Gate and Human Release (Gate 3 and Gate 4)
 Trigger `.github/workflows/release.yml` (`workflow_dispatch`) with `milestone: baseline-1` and `release_tag: v0.1.0`. GitHub runs Exit Gate (`--network=none`), uploads the evidence bundle, pauses at `release-approval` for your sign-off, and publishes the GitHub Release.
 
-## 6. Day-to-Day Operations
+## 7. Day-to-Day Operations
 
 > [!IMPORTANT]
 > **Where a Human Can Intervene Directly (Not Only via `hlr.yaml`)**
@@ -250,11 +267,11 @@ Trigger `.github/workflows/release.yml` (`workflow_dispatch`) with `milestone: b
 - **New requirement or ADR:** Update `specs/`, run `spec-auditor` (`consistency-check`), freeze `baseline-N+1` (`factory gate entry`), slice delta tickets, and run `factory ticket`.
 - **Raise quality floors:** Add blind tests (`component-test-author` / `holdout-test-author`), audit mutation survivors (`role-auditor`), or raise numeric floors via `factory ratchet update --metrics-json '...'`.
 - **Defect loop (targeted double fix):** File `.github/ISSUE_TEMPLATE/defect.yml` -> `defect-analyst` (`triage-defect`) -> bugfix slice with product regression test (`REQ-ID`) -> `escape-analysis`. Update `error-classes.yaml` and `experiments.yaml`; change shared factory rules only when analysis proves a shared process or harness gap (otherwise record `factory-fix: not-applicable`).
-- **HALT vs Quota Pause:** Spec conflicts, 3 identical structured findings, or budget exhaustion label `gate:halt` (exit code `2`) for human resolution. Provider quota or rate-limit errors pause cleanly with exit code `3` without setting `gate:halt` or burning strikes.
+- **HALT vs Pause:** Spec conflicts, 3 identical structured findings, budget exhaustion, or runtime errors label `gate:halt` with the full journal attached (exit code `2`). Provider quota errors pause cleanly with exit code `3`, and expired OAuth sessions pause with exit code `4` (re-run `factory auth-agy` or `factory auth-claude`) without setting `gate:halt` or burning strikes.
 - **Triggering runs:** Local CLI (`factory ticket` / `factory run`), GitHub push (`run:agent` label or `dispatch.yml` in `ticket` or `run` mode), and automated no-AI checks (`pr-gate.yml`, `ci.yml`, `nightly.yml` at 03:00 UTC).
 
-## 7. Core Principles and Anti-Rot Summary
+## 8. Core Principles and Anti-Rot Summary
 
 - **Agent = Model + Harness:** Quality comes from deterministic guards (validators, container mounts, schemas, ratchet), not long prose prompts.
 - **Conflict means HALT:** Precedence is `specs/hlr.yaml` > `specs/requirements.yaml` > `specs/adr/` > `specs/spec.md` > GitHub Issue > Plan.
-- **Day-1 anti-rot checks:** Hard line caps on every core doc (including `architecture.md`), hyphenated filenames in factory paths, lossless 300 DPI title-free PNG diagrams, zero em-dashes, ratchet floors, targeted double-fix escape analysis, and `factory selftest` (8/8 live verification).
+- **Day-1 anti-rot checks:** Hard line caps on every core doc (including `factory/README.md`), hyphenated filenames in factory paths, lossless PNG assets, zero em-dashes, ratchet floors, targeted double-fix escape analysis, and `factory selftest` (8/8 live verification).
