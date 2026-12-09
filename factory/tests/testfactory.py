@@ -296,11 +296,15 @@ def test_selftest_passes_when_baseline_lock_exists(repo_root: Path, tmp_path: Pa
             shutil.copytree(src, dst, dirs_exist_ok=True)
     (tmp_path / "product").mkdir(parents=True, exist_ok=True)
     (tmp_path / "tests/component").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "specs/spec.md").write_text(
-        "# Spec\n\n## Open Questions\nNone.\n", encoding="utf-8"
-    )
-    entry = run_entry_gate(tmp_path, "baseline-1")
-    assert entry.ok
+    if not (tmp_path / "specs/baseline.lock.json").is_file():
+        (tmp_path / "specs/hlr.yaml").write_text("hlr: []\n", encoding="utf-8")
+        (tmp_path / "specs/requirements.yaml").write_text("requirements: []\n", encoding="utf-8")
+        (tmp_path / "specs/glossary.yaml").write_text("terms: []\n", encoding="utf-8")
+        (tmp_path / "specs/spec.md").write_text(
+            "# Spec\n\n## Open Questions\nNone.\n", encoding="utf-8"
+        )
+        entry = run_entry_gate(tmp_path, "baseline-1")
+        assert entry.ok, entry.messages
     assert (tmp_path / "specs/baseline.lock.json").is_file()
 
     checks = run_selftest(tmp_path, allow_no_podman=True)
