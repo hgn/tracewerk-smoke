@@ -151,6 +151,8 @@ def create_slice_issues(
     dry_run: bool = False,
 ) -> list[str]:
     raw = json.loads(slices_file.read_text(encoding="utf-8"))
+    if isinstance(raw, dict) and isinstance(raw.get("result"), dict):
+        raw = raw["result"]
     slices_raw = raw.get("slices", raw) if isinstance(raw, dict) else raw
     if not isinstance(slices_raw, list) or not slices_raw:
         msg = f"{slices_file}: expected a non-empty 'slices' list."

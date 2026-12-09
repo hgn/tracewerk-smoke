@@ -285,6 +285,14 @@ def test_create_slice_issues_validates_dag_and_dry_run(repo_root: Path, tmp_path
     assert len(dry) == 2
     assert "tracer" in dry[0]
 
+    wrapped_file = tmp_path / "slices-wrapped.json"
+    wrapped_file.write_text(
+        '{"result": ' + valid_file.read_text(encoding="utf-8").strip() + ', "applied_files": []}\n',
+        encoding="utf-8",
+    )
+    dry_wrapped = create_slice_issues(repo_root, wrapped_file, "baseline-1", dry_run=True)
+    assert len(dry_wrapped) == 2
+
     cycle_errors = validate_slices_dag(
         [
             {"slug": "a", "depends_on": ["b"]},
