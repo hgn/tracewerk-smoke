@@ -241,6 +241,26 @@ def test_adr_date_coercion_and_hlr_non_goals_and_auth_persist(
         '{"rotated": true}\n'
     )
 
+    import socket
+
+    from factory.podman import _copy_without_git
+
+    sock_src = tmp_path / "agy-src"
+    (sock_src / ".local/share/keyrings").mkdir(parents=True)
+    (sock_src / ".local/share/keyrings/login.keyring").write_text("ok\n", encoding="utf-8")
+    (sock_src / ".cache/keyring-xyz").mkdir(parents=True)
+    sock_path = sock_src / "control.sock"
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        srv.bind(str(sock_path))
+        sock_dst = tmp_path / "agy-dst"
+        _copy_without_git(sock_src, sock_dst)
+        assert (sock_dst / ".local/share/keyrings/login.keyring").is_file()
+        assert not (sock_dst / "control.sock").exists()
+        assert not (sock_dst / ".cache").exists()
+    finally:
+        srv.close()
+
 
 def test_selftest_host_mode_passes(repo_root: Path) -> None:
     checks = run_selftest(repo_root, allow_no_podman=True)

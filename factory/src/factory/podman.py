@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import shutil
+import stat
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -102,6 +103,25 @@ def persist_adapter_auth(staged: StagedWorkspace, adapter: str) -> None:
                 _copy_without_git(src_dir, FACTORY_AGY_HOME / rel_dir)
 
 
+def _ignore_non_regular_and_vcs(src_dir: str, names: list[str]) -> set[str]:
+    ignored = {".git", ".venv", "__pycache__", ".pytest_cache", ".cache"}
+    skip: set[str] = set()
+    base = Path(src_dir)
+    for name in names:
+        if name in ignored:
+            skip.add(name)
+            continue
+        try:
+            mode = (base / name).lstat().st_mode
+        except OSError:
+            skip.add(name)
+            continue
+        # Skip Unix sockets, FIFOs, and device nodes (e.g. gnome-keyring control sockets).
+        if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode) or stat.S_ISLNK(mode)):
+            skip.add(name)
+    return skip
+
+
 def _copy_without_git(src: Path, dst: Path) -> None:
     if src.is_file():
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -110,7 +130,7 @@ def _copy_without_git(src: Path, dst: Path) -> None:
     shutil.copytree(
         src,
         dst,
-        ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", ".pytest_cache"),
+        ignore=_ignore_non_regular_and_vcs,
         dirs_exist_ok=True,
     )
 
