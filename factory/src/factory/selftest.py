@@ -33,7 +33,7 @@ def _clone_minimal_repo(src_root: Path, dst_root: Path) -> None:
         "README.md",
         ".agents",
         "specs",
-        "factory/architecture.md",
+        "factory/README.md",
         "factory/config",
         "factory/registry",
     ):

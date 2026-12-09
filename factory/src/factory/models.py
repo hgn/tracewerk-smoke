@@ -111,7 +111,7 @@ class LineLimits(StrictModel):
     role_md: int = Field(ge=20)
     skill_md: int = Field(ge=30)
     adr_md: int = Field(ge=20)
-    architecture_md: int = Field(ge=100)
+    factory_readme_md: int = Field(ge=100)
 
 
 class BudgetsConfig(StrictModel):

@@ -25,6 +25,9 @@ On any contradiction: **stop immediately** (`HALT`) and open a `clarification` i
 7. **Targeted double fix.** Every escaped defect requires a product regression test and escape analysis; change the shared factory only when analysis proves a shared process or harness gap.
 
 ## Standard Commands
+- Check project status: `uv run --directory factory factory status`
+- Open HTML Mission Control: `uv run --directory factory factory dashboard --open`
+- Show factory KPIs: `uv run --directory factory factory kpi`
 - Validate factory: `uv run --directory factory factory validate`
 - Run engine tests: `uv run --directory factory pytest`
 - Run factory selftest: `uv run --directory factory factory selftest`
@@ -32,5 +35,5 @@ On any contradiction: **stop immediately** (`HALT`) and open a `clarification` i
 - Check ratchet: `uv run --directory factory factory ratchet check`
 
 ## References
-- Architecture and decisions: `factory/architecture.md`, `factory/decisions.md`
+- Factory guide and decisions: `factory/README.md`, `factory/decisions.md`
 - Rules, roles, and skills: `.agents/rules/`, `.agents/roles/`, `.agents/skills/`
