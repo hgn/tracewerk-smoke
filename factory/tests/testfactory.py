@@ -275,6 +275,39 @@ def test_selftest_host_mode_passes(repo_root: Path) -> None:
     assert not failures, f"Selftest failed: {failures}"
 
 
+def test_selftest_passes_when_baseline_lock_exists(repo_root: Path, tmp_path: Path) -> None:
+    from factory.gates import run_entry_gate
+
+    for rel in (
+        "AGENTS.md",
+        "README.md",
+        ".agents",
+        "specs",
+        "factory/architecture.md",
+        "factory/config",
+        "factory/registry",
+    ):
+        src = repo_root / rel
+        dst = tmp_path / rel
+        if src.is_file():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+        else:
+            shutil.copytree(src, dst, dirs_exist_ok=True)
+    (tmp_path / "product").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "tests/component").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "specs/spec.md").write_text(
+        "# Spec\n\n## Open Questions\nNone.\n", encoding="utf-8"
+    )
+    entry = run_entry_gate(tmp_path, "baseline-1")
+    assert entry.ok
+    assert (tmp_path / "specs/baseline.lock.json").is_file()
+
+    checks = run_selftest(tmp_path, allow_no_podman=True)
+    failures = [c for c in checks if c.status == "FAIL"]
+    assert not failures, f"Selftest failed with frozen baseline lock: {failures}"
+
+
 def test_create_slice_issues_validates_dag_and_dry_run(repo_root: Path, tmp_path: Path) -> None:
     valid_file = tmp_path / "slices.json"
     valid_file.write_text(
