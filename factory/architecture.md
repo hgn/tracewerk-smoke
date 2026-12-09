@@ -158,6 +158,14 @@ Running `implementer` and tests in containers is obvious. Putting read-only role
 
 Follow these 9 steps in order when `specs/` and `product/` are empty. Never skip Gate 1 or `factory selftest`.
 
+### Quick Checklist (Once the Bare-Metal Factory Is Ready)
+1. **5-minute one-time setup:** Run `uv run --directory factory factory auth-agy` (isolated container OAuth), create GitHub Milestone `baseline-1`, and enable branch protection on `main` + environment `release-approval`.
+2. **Start small (Baseline 1):** Collect 5 to 10 rough bullet notes (core problem, first user flow, platform, non-goals). Start a fresh interactive session with `/grill-me` to turn them into 4 to 6 crisp `HLR-0001`..`HLR-0006` entries, then review and commit `specs/hlr.yaml`.
+3. **Run the full loop (Steps 4 to 8):** `spec-auditor` (`review-hlr`) -> `factory grill` (`specifier`, populating `specs/` and `factory/config/product.toml`) -> `consistency-check` -> `factory gate entry` -> `ticket-slicer` + `create-issues` + blind tests -> `factory ticket --issue 1 --no-auto-merge` and inspect the PR Execution Journal.
+
+> [!TIP]
+> **Recommended Dry Run Before Your Real Product:** Before authoring real product specs, run a tiny 2-HLR throwaway CLI (for example, a 2-ticket `slugify` tool) end-to-end through the factory to catch host, auth, or container issues early. Use a disposable GitHub repo (`<repo>-smoke`) or a temporary local branch with `--no-github` instead of `git reset --hard` on `main` so your real repo stays clean and starts at Issue `#1`. Cherry-pick any factory fixes back to `main`, then delete the smoke repo or branch.
+
 ### Step 1: Verify Host and Build Container Images
 ```bash
 uv sync --directory factory
