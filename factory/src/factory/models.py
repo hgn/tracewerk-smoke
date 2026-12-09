@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from typing import Literal
+import datetime as dt
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class StrictModel(BaseModel):
@@ -17,6 +18,7 @@ class HighLevelRequirement(StrictModel):
 
 class HlrFile(StrictModel):
     hlr: list[HighLevelRequirement] = Field(default_factory=list)
+    non_goals: list[str] = Field(default_factory=list)
 
 
 class DerivedRequirement(StrictModel):
@@ -53,6 +55,15 @@ class AdrFrontmatter(StrictModel):
     status: Literal["proposed", "accepted", "superseded"]
     date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     supersedes: str | None = None
+
+    @field_validator("date", mode="before")
+    @classmethod
+    def _coerce_yaml_date(cls, value: Any) -> Any:
+        if isinstance(value, dt.datetime):
+            return value.date().isoformat()
+        if isinstance(value, dt.date):
+            return value.isoformat()
+        return value
 
 
 class RoleCard(StrictModel):
@@ -198,6 +209,15 @@ class ExperimentEntry(StrictModel):
     outcome: Literal["success", "failure", "partial"]
     cause: str = Field(min_length=3)
     lesson: str = Field(min_length=3)
+
+    @field_validator("date", mode="before")
+    @classmethod
+    def _coerce_yaml_date(cls, value: Any) -> Any:
+        if isinstance(value, dt.datetime):
+            return value.date().isoformat()
+        if isinstance(value, dt.date):
+            return value.isoformat()
+        return value
 
 
 class ExperimentsRegistry(StrictModel):

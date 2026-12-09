@@ -18,8 +18,20 @@ _QUOTA_PATTERNS: tuple[re.Pattern[str], ...] = (
 )
 
 
+_AUTH_EXPIRED_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"oauth session expired", re.IGNORECASE),
+    re.compile(r"failed to authenticate", re.IGNORECASE),
+    re.compile(r"authentication required", re.IGNORECASE),
+    re.compile(r"not logged in|please log in|invalid api key", re.IGNORECASE),
+)
+
+
 class QuotaExceededError(RuntimeError):
     """Raised when an LLM CLI hits a provider quota or rate limit (not a ticket strike)."""
+
+
+class AuthExpiredError(RuntimeError):
+    """Raised when an LLM CLI OAuth session expired (re-run factory auth-<adapter>)."""
 
 
 def detect_quota_or_rate_limit(output_text: str) -> str | None:
@@ -29,6 +41,17 @@ def detect_quota_or_rate_limit(output_text: str) -> str | None:
         if not stripped:
             continue
         if any(pattern.search(stripped) for pattern in _QUOTA_PATTERNS):
+            return stripped[:200]
+    return None
+
+
+def detect_auth_expired(output_text: str) -> str | None:
+    """Return the first matching expired-auth line, or None."""
+    for line in output_text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if any(pattern.search(stripped) for pattern in _AUTH_EXPIRED_PATTERNS):
             return stripped[:200]
     return None
 

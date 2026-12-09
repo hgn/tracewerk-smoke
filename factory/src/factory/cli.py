@@ -10,9 +10,11 @@ from typing import Annotated
 import typer
 
 from factory.adapters import (
+    AuthExpiredError,
     InvocationSpec,
     QuotaExceededError,
     UsageMetrics,
+    detect_auth_expired,
     detect_quota_or_rate_limit,
     get_adapter,
 )
@@ -34,10 +36,12 @@ from factory.github import (
 from factory.loop import StrikeTracker
 from factory.podman import (
     FACTORY_AGY_HOME,
+    FACTORY_CLAUDE_HOME,
     apply_verified_changes,
     build_podman_command,
     checkout_holdout_worktree,
     cleanup_holdout_worktree,
+    persist_adapter_auth,
     podman_available,
     stage_workspace,
 )
@@ -282,6 +286,48 @@ def auth_agy(
         raise typer.Exit(code=proc.returncode)
 
 
+@app.command("auth-claude")
+def auth_claude(
+    repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
+) -> None:
+    """One-time interactive claude OAuth login into an isolated factory claude-home."""
+    root = _root(repo_root)
+    if not podman_available():
+        typer.echo("ERROR: podman is not installed locally.", err=True)
+        raise typer.Exit(code=1)
+    claude_bin = shutil.which("claude")
+    if claude_bin is None:
+        typer.echo("ERROR: claude binary not found in PATH.", err=True)
+        raise typer.Exit(code=1)
+
+    FACTORY_CLAUDE_HOME.mkdir(parents=True, exist_ok=True)
+    image = load_budgets_config(root).container.image_agent
+    cmd = [
+        "podman",
+        "run",
+        "--rm",
+        "-it",
+        "--userns=keep-id",
+        "--network=host",
+        "-e",
+        "HOME=/home/agent",
+        "-v",
+        f"{FACTORY_CLAUDE_HOME}:/home/agent:rw",
+        "-v",
+        f"{Path(claude_bin).resolve()}:/usr/local/bin/claude:ro",
+        image,
+        "claude",
+        "auth",
+        "login",
+    ]
+    typer.echo(
+        f"Starting one-time claude OAuth login into isolated home ({FACTORY_CLAUDE_HOME})..."
+    )
+    proc = subprocess.run(cmd, check=False)
+    if proc.returncode != 0:
+        raise typer.Exit(code=proc.returncode)
+
+
 @app.command()
 def grill(
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
@@ -408,6 +454,9 @@ def _execute_role(
             raise RuntimeError(msg) from None
         if proc.returncode != 0:
             combined = "\n".join(part for part in (proc.stderr, proc.stdout) if part).strip()
+            auth_hit = detect_auth_expired(combined)
+            if auth_hit is not None:
+                raise AuthExpiredError(auth_hit)
             quota_hit = detect_quota_or_rate_limit(combined)
             if quota_hit is not None:
                 raise QuotaExceededError(quota_hit)
@@ -422,6 +471,8 @@ def _execute_role(
             commit_msg = f"holdout: update acceptance tests via {role}"
         return result.model_dump(mode="json"), changed, usage
     finally:
+        if not dry_run:
+            persist_adapter_auth(staged, model_cfg.adapter)
         shutil.rmtree(staged.root, ignore_errors=True)
         if auto_wt is not None:
             cleanup_holdout_worktree(root, auto_wt, commit_message=commit_msg)
@@ -448,6 +499,9 @@ def run(
             holdout_root=holdout_root,
             dry_run=dry_run,
         )
+    except AuthExpiredError as exc:
+        typer.echo(f"PAUSED (auth expired; re-run factory auth-<adapter>): {exc}", err=True)
+        raise typer.Exit(code=4) from None
     except QuotaExceededError as exc:
         typer.echo(f"PAUSED (quota/rate-limit): {exc}", err=True)
         raise typer.Exit(code=3) from None
@@ -530,6 +584,12 @@ def ticket(
             issue=issue,
             dry_run=dry_run,
         )
+    except AuthExpiredError as exc:
+        typer.echo(
+            f"PAUSED (auth expired) in planner for issue #{issue}: {exc}",
+            err=True,
+        )
+        raise typer.Exit(code=4) from None
     except QuotaExceededError as exc:
         typer.echo(
             f"PAUSED (quota/rate-limit) in planner for issue #{issue}: {exc}",
@@ -607,6 +667,12 @@ def ticket(
             impl_payload, changed, impl_usage = _execute_role(
                 root, "implementer", impl_prompt, issue=issue
             )
+        except AuthExpiredError as exc:
+            typer.echo(
+                f"PAUSED (auth expired) in implementer for issue #{issue}: {exc}",
+                err=True,
+            )
+            raise typer.Exit(code=4) from None
         except QuotaExceededError as exc:
             typer.echo(
                 f"PAUSED (quota/rate-limit) in implementer for issue #{issue}: {exc}",
@@ -664,6 +730,12 @@ def ticket(
                 skill="review-pr",
                 issue=issue,
             )
+        except AuthExpiredError as exc:
+            typer.echo(
+                f"PAUSED (auth expired) in reviewer for issue #{issue}: {exc}",
+                err=True,
+            )
+            raise typer.Exit(code=4) from None
         except QuotaExceededError as exc:
             typer.echo(
                 f"PAUSED (quota/rate-limit) in reviewer for issue #{issue}: {exc}",

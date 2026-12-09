@@ -19,6 +19,7 @@ FORBIDDEN_ENV_KEYS: tuple[str, ...] = (
 
 
 FACTORY_AGY_HOME = Path.home() / ".local/share/tracewerk-factory/agy-home"
+FACTORY_CLAUDE_HOME = Path.home() / ".local/share/tracewerk-factory/claude-home"
 
 
 @dataclass(frozen=True)
@@ -48,8 +49,14 @@ def _stage_adapter_runtime(
 
     host_home = Path.home()
     if adapter == "claude":
+        # Prefer isolated factory claude-home so container token rotation never logs out the host.
+        claude_source = (
+            FACTORY_CLAUDE_HOME
+            if (FACTORY_CLAUDE_HOME / ".claude/.credentials.json").is_file()
+            else host_home
+        )
         for rel in (".claude/.credentials.json", ".claude.json"):
-            src = host_home / rel
+            src = claude_source / rel
             if src.is_file():
                 dst = agent_home / rel
                 dst.parent.mkdir(parents=True, exist_ok=True)
@@ -75,6 +82,24 @@ def _stage_adapter_runtime(
                 _copy_without_git(src_dir, dst_dir)
 
     return agent_home, cli_binary, start_keyring
+
+
+def persist_adapter_auth(staged: StagedWorkspace, adapter: str) -> None:
+    """Persist rotated OAuth tokens back into isolated factory auth homes before staging cleanup."""
+    if staged.agent_home is None or not staged.agent_home.is_dir():
+        return
+    if adapter == "claude":
+        for rel in (".claude/.credentials.json", ".claude.json"):
+            src = staged.agent_home / rel
+            if src.is_file():
+                dst = FACTORY_CLAUDE_HOME / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+    elif adapter == "agy":
+        for rel_dir in (".local/share/keyrings", ".config/antigravity"):
+            src_dir = staged.agent_home / rel_dir
+            if src_dir.is_dir():
+                _copy_without_git(src_dir, FACTORY_AGY_HOME / rel_dir)
 
 
 def _copy_without_git(src: Path, dst: Path) -> None:

@@ -7,7 +7,13 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from factory.adapters import InvocationSpec, UsageMetrics, detect_quota_or_rate_limit, get_adapter
+from factory.adapters import (
+    InvocationSpec,
+    UsageMetrics,
+    detect_auth_expired,
+    detect_quota_or_rate_limit,
+    get_adapter,
+)
 from factory.cli import app as cli_app
 from factory.config import (
     find_repo_root,
@@ -26,11 +32,13 @@ from factory.github import (
     validate_slices_dag,
 )
 from factory.loop import StrikeTracker, TicketNode, select_next_ticket
-from factory.models import RoleModelConfig
+from factory.models import AdrFrontmatter, HlrFile, RoleModelConfig
 from factory.podman import (
     FORBIDDEN_ENV_KEYS,
+    StagedWorkspace,
     apply_verified_changes,
     build_podman_command,
+    persist_adapter_auth,
     stage_workspace,
 )
 from factory.selftest import run_selftest
@@ -195,6 +203,43 @@ def test_quota_and_rate_limit_detection() -> None:
     assert detect_quota_or_rate_limit("Claude usage limit reached. Resets at 02:00 UTC") is not None
     assert detect_quota_or_rate_limit("RESOURCE_EXHAUSTED: quota exceeded") is not None
     assert detect_quota_or_rate_limit("AssertionError: expected 0 got 1") is None
+    assert (
+        detect_auth_expired("Failed to authenticate: OAuth session expired and could not refresh")
+        is not None
+    )
+    assert detect_auth_expired("AssertionError: expected 0 got 1") is None
+
+
+def test_adr_date_coercion_and_hlr_non_goals_and_auth_persist(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import datetime as dt
+
+    adr = AdrFrontmatter.model_validate(
+        {"id": "ADR-0001", "status": "accepted", "date": dt.date(2026, 12, 9)}
+    )
+    assert adr.date == "2026-12-09"
+
+    hlr = HlrFile.model_validate({"hlr": [], "non_goals": ["No custom separators"]})
+    assert hlr.non_goals == ["No custom separators"]
+
+    fake_claude_home = tmp_path / "claude-home"
+    monkeypatch.setattr("factory.podman.FACTORY_CLAUDE_HOME", fake_claude_home)
+    stage_home = tmp_path / "stage/home"
+    creds = stage_home / ".claude/.credentials.json"
+    creds.parent.mkdir(parents=True, exist_ok=True)
+    creds.write_text('{"rotated": true}\n', encoding="utf-8")
+    staged = StagedWorkspace(
+        root=tmp_path / "stage",
+        ro_mounts=[],
+        rw_mounts=[],
+        before_hashes={},
+        agent_home=stage_home,
+    )
+    persist_adapter_auth(staged, "claude")
+    assert (fake_claude_home / ".claude/.credentials.json").read_text(encoding="utf-8") == (
+        '{"rotated": true}\n'
+    )
 
 
 def test_selftest_host_mode_passes(repo_root: Path) -> None:

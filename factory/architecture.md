@@ -173,7 +173,8 @@ uv run --directory factory factory doctor
 uv run --directory factory factory selftest
 podman build -t localhost/tracewerk-agent:latest -f factory/containers/Containerfile.agent factory
 podman build -t localhost/tracewerk-verify:latest -f factory/containers/Containerfile.verify factory
-uv run --directory factory factory auth-agy   # one-time OAuth login into isolated container keyring
+uv run --directory factory factory auth-agy      # one-time OAuth login into isolated agy keyring
+uv run --directory factory factory auth-claude   # one-time OAuth login into isolated claude home
 ```
 
 ### Step 2: Configure GitHub Control Plane
