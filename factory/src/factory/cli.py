@@ -545,6 +545,7 @@ def ticket(
     branch = f"ticket/gh-{issue}"
     pr_url = ""
     changed: list[str] = []
+    all_changed: set[str] = set()
 
     def halt_on_step_error(role: str, started_at: float, attempt_num: int, exc: Exception) -> None:
         cfg = roles_cfg.roles[role]
@@ -681,6 +682,8 @@ def ticket(
             raise typer.Exit(code=3) from None
         except (RuntimeError, ValueError, PermissionError) as exc:
             halt_on_step_error("implementer", t_impl, attempt, exc)
+        all_changed.update(changed)
+        tracked_files = sorted(all_changed)
         journal_steps.append(
             JournalStep(
                 role="implementer",
@@ -696,7 +699,7 @@ def ticket(
             reason = str(impl_payload.get("summary", "implementer halted"))
             if not no_github:
                 journal_md = format_execution_journal(
-                    issue, branch, attempt, changed, journal_steps
+                    issue, branch, attempt, tracked_files, journal_steps
                 )
                 mark_issue_halt(root, issue, "implementer", reason, journal_md=journal_md)
             typer.echo(f"HALT in implementer: {reason}", err=True)
@@ -708,7 +711,7 @@ def ticket(
                 issue,
                 branch,
                 attempt,
-                changed,
+                tracked_files,
                 journal_steps,
                 reviewer_verdict="pending",
                 auto_merge_status="skipped (--no-auto-merge)" if no_auto_merge else "pending",
@@ -722,11 +725,16 @@ def ticket(
             )
 
         t_rev = time.monotonic()
+        files_hint = ", ".join(tracked_files) or "existing product files"
+        rev_prompt = (
+            f"Review changes ({files_hint}) for:\n\n{issue_context}\n\n"
+            "Verify strictly against this ticket's REQ-IDs, acceptance criteria, specs, and DoD."
+        )
         try:
             rev_payload, _, rev_usage = _execute_role(
                 root,
                 "reviewer",
-                f"Review changes ({', '.join(changed)}) for issue #{issue} against specs and DoD.",
+                rev_prompt,
                 skill="review-pr",
                 issue=issue,
             )
@@ -806,14 +814,36 @@ def ticket(
         if should_halt:
             reason = f"{strikes} identical reviewer findings: {summary}"
             if not no_github:
-                mark_issue_halt(root, issue, "reviewer", reason)
+                halt_journal = format_execution_journal(
+                    issue,
+                    branch,
+                    attempt,
+                    sorted(all_changed),
+                    journal_steps,
+                    reviewer_verdict="changes_requested",
+                    auto_merge_status="halted",
+                )
+                mark_issue_halt(root, issue, "reviewer", reason, journal_md=halt_journal)
+                if pr_url:
+                    post_pr_comment(root, pr_url, halt_journal)
             typer.echo(f"HALT: issue #{issue} hit {reason}", err=True)
             raise typer.Exit(code=2)
         feedback = json.dumps(findings_list)
 
     reason = f"exceeded max iterations ({loop_budget.max_iterations_per_ticket})"
     if not no_github:
-        mark_issue_halt(root, issue, "coordinator", reason)
+        halt_journal = format_execution_journal(
+            issue,
+            branch,
+            loop_budget.max_iterations_per_ticket,
+            sorted(all_changed),
+            journal_steps,
+            reviewer_verdict="changes_requested",
+            auto_merge_status="halted",
+        )
+        mark_issue_halt(root, issue, "coordinator", reason, journal_md=halt_journal)
+        if pr_url:
+            post_pr_comment(root, pr_url, halt_journal)
     typer.echo(f"HALT: issue #{issue} {reason}.", err=True)
     raise typer.Exit(code=2)
 
