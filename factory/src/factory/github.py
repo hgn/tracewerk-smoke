@@ -6,6 +6,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from factory.metrics import format_cost, format_duration, format_tokens
+
+KPI_DASHBOARD_TITLE = "[DASHBOARD] Factory KPIs"
+
 FACTORY_LABELS: tuple[tuple[str, str, str], ...] = (
     ("status:open", "0e8a16", "Ticket ready for implementation"),
     ("status:in-progress", "fbca04", "Ticket currently in progress"),
@@ -208,6 +212,9 @@ class JournalStep:
     elapsed_seconds: float
     detail: str
     usage: str = "-"
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
 
 
 def fetch_issue(repo_root: Path, issue_number: str) -> TicketIssue:
@@ -274,6 +281,41 @@ def mark_issue_halt(
     _run_gh(["issue", "comment", str(issue_number), "--body", comment], cwd=repo_root)
 
 
+_ROLE_LABELS: dict[str, str] = {
+    "planner": "Plan",
+    "implementer": "Implement",
+    "reviewer": "Review",
+}
+
+_STATUS_LABELS: dict[str, str] = {
+    "ok": "Passed",
+    "changes_requested": "Changes requested",
+    "halt": "Halted",
+    "error": "Error",
+}
+
+
+def _truncate_words(text: str, limit: int = 88) -> str:
+    clean = " ".join(text.split()).replace("|", "/")
+    if len(clean) <= limit:
+        return clean
+    cut = clean[:limit].rsplit(" ", 1)[0].rstrip(".,;:")
+    return (cut or clean[:limit]) + "..."
+
+
+def _format_step_usage(step: JournalStep) -> str:
+    if step.input_tokens or step.output_tokens or step.cost_usd:
+        parts: list[str] = []
+        if step.input_tokens or step.output_tokens:
+            tok_in = format_tokens(step.input_tokens)
+            tok_out = format_tokens(step.output_tokens)
+            parts.append(f"{tok_in} / {tok_out}")
+        if step.cost_usd > 0.0:
+            parts.append(format_cost(step.cost_usd))
+        return " · ".join(parts)
+    return step.usage or "-"
+
+
 def format_execution_journal(
     issue_number: str,
     branch: str,
@@ -284,27 +326,88 @@ def format_execution_journal(
     reviewer_verdict: str | None = None,
     auto_merge_status: str | None = None,
 ) -> str:
-    rows = "\n".join(
-        f"| `{s.role}` | `{s.adapter}` / `{s.model}` | `{s.status}` "
-        f"| {s.elapsed_seconds:.1f}s | {s.usage} | {s.detail} |"
-        for s in steps
+    total_elapsed = sum(s.elapsed_seconds for s in steps)
+    total_in = sum(s.input_tokens for s in steps)
+    total_out = sum(s.output_tokens for s in steps)
+    total_cost = sum(s.cost_usd for s in steps)
+
+    if reviewer_verdict == "approved":
+        alert_kind = "TIP"
+        if auto_merge_status == "enabled":
+            headline = "Approved by independent reviewer. GitHub auto-merge is enabled."
+            outcome_label = "Approved (auto-merge enabled)"
+        elif auto_merge_status and auto_merge_status.startswith("failed"):
+            alert_kind = "WARNING"
+            headline = f"Approved by reviewer, but GitHub auto-merge failed: {auto_merge_status}."
+            outcome_label = "Approved (auto-merge failed)"
+        else:
+            headline = "Approved by independent reviewer. Ready for human inspection and merge."
+            outcome_label = "Approved (awaiting human merge)"
+    elif auto_merge_status == "halted" or reviewer_verdict == "changes_requested":
+        alert_kind = "WARNING"
+        headline = "Loop paused for human review. Inspect the latest review findings below."
+        outcome_label = "Halted (action required)"
+    else:
+        alert_kind = "NOTE"
+        headline = "Implementation pushed. Independent second-model review is in progress."
+        outcome_label = "In review"
+
+    attempt_label = (
+        f"{attempts} (First-pass)"
+        if (reviewer_verdict == "approved" and attempts == 1)
+        else str(attempts)
     )
-    files_list = ", ".join(f"`{f}`" for f in changed_files) or "none"
-    extra_lines: list[str] = []
-    if reviewer_verdict is not None:
-        extra_lines.append(f"- **Reviewer verdict:** `{reviewer_verdict}`")
-    if auto_merge_status is not None:
-        extra_lines.append(f"- **GitHub auto-merge:** `{auto_merge_status}`")
-    extra_block = ("\n" + "\n".join(extra_lines)) if extra_lines else ""
+    if total_in or total_out or total_cost:
+        usage_summary = f"{format_tokens(total_in)} in / {format_tokens(total_out)} out"
+        if total_cost > 0.0:
+            usage_summary += f" ({format_cost(total_cost)})"
+    else:
+        usage_summary = "-"
+
+    files_block = (
+        "\n".join(f"- `{f}`" for f in changed_files) if changed_files else "- No file changes yet."
+    )
+
+    timeline_rows = "\n".join(
+        f"| {idx}. {_ROLE_LABELS.get(s.role, s.role)} "
+        f"| `{s.model}` "
+        f"| {_STATUS_LABELS.get(s.status, s.status)} "
+        f"| {format_duration(s.elapsed_seconds)} "
+        f"| {_format_step_usage(s)} "
+        f"| {_truncate_words(s.detail)} |"
+        for idx, s in enumerate(steps, start=1)
+    )
+
+    detail_items = "\n".join(
+        f"- **Step {idx} ({_ROLE_LABELS.get(s.role, s.role)} / `{s.adapter}` `{s.model}`, "
+        f"{_STATUS_LABELS.get(s.status, s.status)}, {format_duration(s.elapsed_seconds)}):** "
+        f"{' '.join(s.detail.split())}"
+        for idx, s in enumerate(steps, start=1)
+    )
+
+    verdict_line = f"`{reviewer_verdict}`" if reviewer_verdict else "`pending`"
+    merge_line = f"`{auto_merge_status}`" if auto_merge_status else "`pending`"
+
     return (
-        f"Coordinator to Human Operator: Handoff #{issue_number}\n\n"
-        f"### Execution Journal\n"
+        f"## Factory Run Summary (Issue #{issue_number})\n\n"
+        f"> [!{alert_kind}]\n"
+        f"> {headline}\n\n"
+        "| Outcome | Attempts | Total Duration | Tokens / Cost |\n"
+        "| --- | --- | ---: | ---: |\n"
+        f"| **{outcome_label}** | {attempt_label} | {format_duration(total_elapsed)} "
+        f"| {usage_summary} |\n\n"
+        "### Pipeline Timeline\n\n"
+        "| Step | Model | Status | Duration | Usage | Summary |\n"
+        "| --- | --- | --- | ---: | ---: | --- |\n"
+        f"{timeline_rows}\n\n"
+        "### Scope and Changed Files\n\n"
         f"- **Branch:** `{branch}`\n"
-        f"- **Attempts:** {attempts}\n"
-        f"- **Changed files:** {files_list}{extra_block}\n\n"
-        f"| Role | Model | Status | Elapsed | Usage | Summary |\n"
-        f"| --- | --- | --- | --- | --- | --- |\n"
-        f"{rows}\n"
+        f"- **Reviewer verdict:** {verdict_line} · **GitHub auto-merge:** {merge_line}\n"
+        f"{files_block}\n\n"
+        "<details>\n"
+        "<summary>Full step notes</summary>\n\n"
+        f"{detail_items}\n\n"
+        "</details>\n"
     )
 
 
@@ -363,6 +466,7 @@ def commit_and_open_ticket_pr(
         text=True,
     )
 
+    pr_body = f"Closes #{issue_number}\n\n{journal_md}"
     existing = _run_gh(
         ["pr", "list", "--head", branch, "--state", "open", "--json", "url"],
         cwd=repo_root,
@@ -371,10 +475,9 @@ def commit_and_open_ticket_pr(
         prs: list[dict[str, Any]] = json.loads(existing.stdout)
         if prs:
             pr_url = str(prs[0]["url"])
-            _run_gh(["pr", "comment", pr_url, "--body", journal_md], cwd=repo_root)
+            update_pr_body(repo_root, pr_url, pr_body)
             return pr_url
 
-    pr_body = f"Closes #{issue_number}\n\n{journal_md}"
     created = _run_gh(
         [
             "pr",
@@ -398,8 +501,87 @@ def commit_and_open_ticket_pr(
     return created.stdout.strip()
 
 
+def _extract_number_from_ref(ref: str) -> str:
+    cleaned = ref.strip().rstrip("/")
+    return cleaned.rsplit("/", 1)[-1]
+
+
+def update_pr_body(repo_root: Path, pr_url: str, body: str) -> GhResult:
+    # Use REST API directly so distro gh builds avoid deprecated projectCards GraphQL queries.
+    number = _extract_number_from_ref(pr_url)
+    return _run_gh(
+        [
+            "api",
+            "--method",
+            "PATCH",
+            f"repos/{{owner}}/{{repo}}/issues/{number}",
+            "-f",
+            f"body={body}",
+        ],
+        cwd=repo_root,
+    )
+
+
 def post_pr_comment(repo_root: Path, pr_url: str, body: str) -> GhResult:
     return _run_gh(["pr", "comment", pr_url, "--body", body], cwd=repo_root)
+
+
+def sync_kpi_dashboard_issue(repo_root: Path, dashboard_md: str) -> str:
+    """Create or update the single pinned Factory KPI Dashboard issue in place."""
+    listed = _run_gh(
+        [
+            "issue",
+            "list",
+            "--state",
+            "open",
+            "--label",
+            "type:audit",
+            "--limit",
+            "50",
+            "--json",
+            "number,title,url",
+        ],
+        cwd=repo_root,
+    )
+    if listed.ok and listed.stdout.strip():
+        items: list[dict[str, Any]] = json.loads(listed.stdout)
+        for item in items:
+            if str(item.get("title", "")) == KPI_DASHBOARD_TITLE:
+                number = str(item["number"])
+                url = str(item["url"])
+                edit_res = _run_gh(
+                    [
+                        "api",
+                        "--method",
+                        "PATCH",
+                        f"repos/{{owner}}/{{repo}}/issues/{number}",
+                        "-f",
+                        f"body={dashboard_md}",
+                    ],
+                    cwd=repo_root,
+                )
+                if not edit_res.ok:
+                    msg = f"Failed to update KPI dashboard issue #{number}: {edit_res.stderr}"
+                    raise RuntimeError(msg)
+                return url
+
+    created = _run_gh(
+        [
+            "issue",
+            "create",
+            "--title",
+            KPI_DASHBOARD_TITLE,
+            "--label",
+            "type:audit",
+            "--body",
+            dashboard_md,
+        ],
+        cwd=repo_root,
+    )
+    if not created.ok:
+        msg = f"Failed to create KPI dashboard issue: {created.stderr.strip()}"
+        raise RuntimeError(msg)
+    return created.stdout.strip()
 
 
 def enable_pr_auto_merge(repo_root: Path, pr_url: str) -> tuple[bool, str]:

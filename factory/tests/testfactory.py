@@ -32,6 +32,13 @@ from factory.github import (
     validate_slices_dag,
 )
 from factory.loop import StrikeTracker, TicketNode, select_next_ticket
+from factory.metrics import (
+    StepMetric,
+    build_ticket_metric,
+    format_kpi_dashboard,
+    load_ticket_metrics,
+    record_ticket_metric,
+)
 from factory.models import AdrFrontmatter, HlrFile, RoleModelConfig
 from factory.podman import (
     FORBIDDEN_ENV_KEYS,
@@ -268,6 +275,39 @@ def test_selftest_host_mode_passes(repo_root: Path) -> None:
     assert not failures, f"Selftest failed: {failures}"
 
 
+def test_selftest_passes_when_baseline_lock_exists(repo_root: Path, tmp_path: Path) -> None:
+    from factory.gates import run_entry_gate
+
+    for rel in (
+        "AGENTS.md",
+        "README.md",
+        ".agents",
+        "specs",
+        "factory/architecture.md",
+        "factory/config",
+        "factory/registry",
+    ):
+        src = repo_root / rel
+        dst = tmp_path / rel
+        if src.is_file():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+        else:
+            shutil.copytree(src, dst, dirs_exist_ok=True)
+    (tmp_path / "product").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "tests/component").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "specs/spec.md").write_text(
+        "# Spec\n\n## Open Questions\nNone.\n", encoding="utf-8"
+    )
+    entry = run_entry_gate(tmp_path, "baseline-1")
+    assert entry.ok
+    assert (tmp_path / "specs/baseline.lock.json").is_file()
+
+    checks = run_selftest(tmp_path, allow_no_podman=True)
+    failures = [c for c in checks if c.status == "FAIL"]
+    assert not failures, f"Selftest failed with frozen baseline lock: {failures}"
+
+
 def test_create_slice_issues_validates_dag_and_dry_run(repo_root: Path, tmp_path: Path) -> None:
     valid_file = tmp_path / "slices.json"
     valid_file.write_text(
@@ -310,22 +350,82 @@ def test_execution_journal_format() -> None:
         ["product/src/app.py"],
         [
             JournalStep(
-                "planner", "agy", "gemini-4-neon-high", "ok", 4.2, "planned", "900in/250out"
+                "planner",
+                "agy",
+                "gemini-4-neon-high",
+                "ok",
+                94.2,
+                "Planned vertical slice cleanly",
+                input_tokens=32000,
+                output_tokens=9500,
             ),
             JournalStep(
-                "reviewer", "claude", "sonnet", "ok", 3.1, "approved", "1400in/300out $0.0085"
+                "reviewer",
+                "claude",
+                "sonnet",
+                "ok",
+                12.1,
+                "Approved with zero findings",
+                input_tokens=1400,
+                output_tokens=300,
+                cost_usd=0.085,
             ),
         ],
         reviewer_verdict="approved",
         auto_merge_status="enabled",
     )
-    assert "### Execution Journal" in md
+    assert "## Factory Run Summary (Issue #7)" in md
+    assert "> [!TIP]" in md
+    assert "1 (First-pass)" in md
+    assert "1m 46s" in md
+    assert "33.4k in / 9.8k out ($0.09)" in md
     assert "`ticket/gh-7`" in md
-    assert "4.2s" in md
-    assert "`claude` / `sonnet`" in md
-    assert "- **Reviewer verdict:** `approved`" in md
-    assert "- **GitHub auto-merge:** `enabled`" in md
-    assert "1400in/300out $0.0085" in md
+    assert "`sonnet`" in md
+    assert "<details>" in md
+
+
+def test_central_kpi_metrics_roundtrip_and_dashboard(tmp_path: Path) -> None:
+    repo = tmp_path / "demo-repo"
+    repo.mkdir()
+    metrics_dir = tmp_path / "metrics-store"
+
+    m1 = build_ticket_metric(
+        issue_number="1",
+        issue_title="First slice",
+        outcome="approved",
+        attempts=1,
+        elapsed_seconds=125.0,
+        pr_url="https://github.com/hgn/demo/pull/1",
+        steps=[
+            StepMetric("planner", "agy", "gemini-4-neon-high", "ok", 45.0, 20000, 4000, 0.0),
+            StepMetric("reviewer", "claude", "sonnet", "ok", 15.0, 1000, 500, 0.05),
+        ],
+    )
+    m2 = build_ticket_metric(
+        issue_number="2",
+        issue_title="Second slice",
+        outcome="halt",
+        attempts=3,
+        elapsed_seconds=240.0,
+        pr_url="https://github.com/hgn/demo/pull/2",
+        steps=[
+            StepMetric("reviewer", "claude", "sonnet", "changes_requested", 20.0, 1200, 600, 0.07),
+        ],
+    )
+    record_ticket_metric(repo, m1, metrics_dir=metrics_dir)
+    record_ticket_metric(repo, m2, metrics_dir=metrics_dir)
+
+    loaded = load_ticket_metrics(repo, metrics_dir=metrics_dir)
+    assert len(loaded) == 2
+    assert loaded[0].first_pass is True
+    assert loaded[1].first_pass is False
+
+    dash = format_kpi_dashboard("demo-repo", loaded)
+    assert "# Factory KPI Dashboard (demo-repo)" in dash
+    assert "| 2 | 1 | 50% | 50% | 2.0 |" in dash
+    assert "$0.12" in dash
+    assert "`planner`" in dash
+    assert "`reviewer`" in dash
 
 
 def test_role_schema_roundtrips_through_adapters(repo_root: Path) -> None:
@@ -514,11 +614,14 @@ def test_language_agnostic_product_profiles_go_and_typescript(
 
 
 def test_ticket_halts_and_posts_journal_on_step_runtime_error(
-    monkeypatch: pytest.MonkeyPatch, repo_root: Path
+    monkeypatch: pytest.MonkeyPatch, repo_root: Path, tmp_path: Path
 ) -> None:
     halt_calls: list[tuple[str, str, str, str | None]] = []
+    pr_updates: list[tuple[str, str]] = []
     pr_comments: list[tuple[str, str]] = []
 
+    monkeypatch.setattr("factory.metrics.FACTORY_METRICS_DIR", tmp_path / "metrics")
+    monkeypatch.setattr("factory.cli.sync_kpi_dashboard_issue", lambda _r, _md: "https://kpi")
     monkeypatch.setattr("factory.cli.run_ticket_gate", lambda _r: GateResult("ticket", True, []))
     monkeypatch.setattr(
         "factory.cli.fetch_issue",
@@ -539,6 +642,10 @@ def test_ticket_halts_and_posts_journal_on_step_runtime_error(
         journal_md: str | None = None,
     ) -> None:
         halt_calls.append((issue_number, sender, reason, journal_md))
+
+    def fake_pr_update(_r: Path, pr_url: str, body: str) -> GhResult:
+        pr_updates.append((pr_url, body))
+        return GhResult(ok=True, stdout="", stderr="")
 
     def fake_pr_comment(_r: Path, pr_url: str, body: str) -> GhResult:
         pr_comments.append((pr_url, body))
@@ -562,6 +669,7 @@ def test_ticket_halts_and_posts_journal_on_step_runtime_error(
         raise RuntimeError(msg)
 
     monkeypatch.setattr("factory.cli.mark_issue_halt", fake_halt)
+    monkeypatch.setattr("factory.cli.update_pr_body", fake_pr_update)
     monkeypatch.setattr("factory.cli.post_pr_comment", fake_pr_comment)
     monkeypatch.setattr("factory.cli._execute_role", fake_execute)
 
@@ -574,9 +682,10 @@ def test_ticket_halts_and_posts_journal_on_step_runtime_error(
     assert sender == "reviewer"
     assert "exceeded timeout" in reason
     assert journal is not None
-    assert "| `planner` |" in journal
-    assert "| `implementer` |" in journal
-    assert "| `reviewer` |" in journal
-    assert "| `error` |" in journal
+    assert "1. Plan" in journal
+    assert "2. Implement" in journal
+    assert "3. Review" in journal
+    assert "| Error |" in journal
+    assert len(pr_updates) == 1
+    assert pr_updates[0][0].endswith("/pull/42")
     assert len(pr_comments) == 1
-    assert pr_comments[0][0].endswith("/pull/42")

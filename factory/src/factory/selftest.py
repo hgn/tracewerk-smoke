@@ -46,6 +46,10 @@ def _clone_minimal_repo(src_root: Path, dst_root: Path) -> None:
             shutil.copytree(src, dst, dirs_exist_ok=True)
     (dst_root / "product").mkdir(parents=True, exist_ok=True)
     (dst_root / "tests/component").mkdir(parents=True, exist_ok=True)
+    # Remove any real baseline lock so synthetic selftest mutations validate cleanly.
+    lock_file = dst_root / "specs/baseline.lock.json"
+    if lock_file.is_file():
+        lock_file.unlink()
 
 
 def run_selftest(repo_root: Path, *, allow_no_podman: bool = False) -> list[SelfTestCheck]:
@@ -258,6 +262,7 @@ def run_selftest(repo_root: Path, *, allow_no_podman: bool = False) -> list[Self
         tmp_out = Path(tmp) / "evidence"
         _clone_minimal_repo(repo_root, tmp_repo)
 
+        (tmp_repo / "specs/glossary.yaml").write_text("terms: []\n", encoding="utf-8")
         (tmp_repo / "specs/hlr.yaml").write_text(
             "hlr:\n  - id: HLR-0001\n    title: Dummy\n    statement: Dummy check.\n",
             encoding="utf-8",
