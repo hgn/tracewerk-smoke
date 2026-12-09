@@ -501,8 +501,25 @@ def commit_and_open_ticket_pr(
     return created.stdout.strip()
 
 
+def _extract_number_from_ref(ref: str) -> str:
+    cleaned = ref.strip().rstrip("/")
+    return cleaned.rsplit("/", 1)[-1]
+
+
 def update_pr_body(repo_root: Path, pr_url: str, body: str) -> GhResult:
-    return _run_gh(["pr", "edit", pr_url, "--body", body], cwd=repo_root)
+    # Use REST API directly so distro gh builds avoid deprecated projectCards GraphQL queries.
+    number = _extract_number_from_ref(pr_url)
+    return _run_gh(
+        [
+            "api",
+            "--method",
+            "PATCH",
+            f"repos/{{owner}}/{{repo}}/issues/{number}",
+            "-f",
+            f"body={body}",
+        ],
+        cwd=repo_root,
+    )
 
 
 def post_pr_comment(repo_root: Path, pr_url: str, body: str) -> GhResult:
@@ -533,7 +550,14 @@ def sync_kpi_dashboard_issue(repo_root: Path, dashboard_md: str) -> str:
                 number = str(item["number"])
                 url = str(item["url"])
                 edit_res = _run_gh(
-                    ["issue", "edit", number, "--body", dashboard_md],
+                    [
+                        "api",
+                        "--method",
+                        "PATCH",
+                        f"repos/{{owner}}/{{repo}}/issues/{number}",
+                        "-f",
+                        f"body={dashboard_md}",
+                    ],
                     cwd=repo_root,
                 )
                 if not edit_res.ok:
