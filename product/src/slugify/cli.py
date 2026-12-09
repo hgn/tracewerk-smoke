@@ -21,7 +21,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.text is not None:
         text = args.text
     else:
-        text = sys.stdin.buffer.read().decode("utf-8")
+        try:
+            text = sys.stdin.buffer.read().decode("utf-8")
+        except UnicodeDecodeError as exc:
+            sys.stderr.write(f"slugify: error: invalid UTF-8 stdin: {exc}\n")
+            return 2
     resulting_slug = to_slug(text)
+    if not resulting_slug:
+        sys.stderr.write("slugify: error: resulting slug is empty\n")
+        return 2
     sys.stdout.write(f"{resulting_slug}\n")
     return 0

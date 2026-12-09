@@ -16,11 +16,11 @@ from slugify import to_slug
 
 
 def req(*req_ids: str):
-    """Attach requirement IDs to a test function."""
+    """Attach requirement IDs and pytest req marker to a test function."""
 
     def decorate(func):
         func.req_ids = req_ids
-        return func
+        return pytest.mark.req(*req_ids)(func)
 
     return decorate
 
@@ -123,3 +123,40 @@ def test_req_0002_cli_positional_precedence():
     assert result.returncode == 0
     assert result.stdout == b"positional-arg\n"
     assert result.stderr == b""
+
+
+@req("REQ-0002")
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"\xff",
+        b"hello \xff world",
+        b"hello\xc3",
+    ],
+)
+def test_req_0002_cli_invalid_utf8_stdin_exits_cleanly(data: bytes):
+    result = run_cli(stdin=data, lc_all="C")
+    assert result.returncode == 2
+    assert result.stdout == b""
+    assert result.stderr != b""
+    assert b"Traceback" not in result.stderr
+
+
+@req("REQ-0001", "REQ-0002")
+@pytest.mark.parametrize(
+    ("args", "stdin"),
+    [
+        (("",), b""),
+        (("   ",), b""),
+        (("!!!",), b""),
+        (("日本語",), b""),
+        ((), b""),
+        ((), b"!!!\n"),
+        (("",), b"Hello\nWorld\n"),
+    ],
+)
+def test_cli_empty_resulting_slug_exits_with_error(args: tuple[str, ...], stdin: bytes):
+    result = run_cli(*args, stdin=stdin)
+    assert result.returncode == 2
+    assert result.stdout == b""
+    assert result.stderr != b""
