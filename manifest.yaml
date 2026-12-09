@@ -1,2 +1,122 @@
 # Locked holdout acceptance test manifest (orphan branch holdout/main).
-tests: []
+tests:
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_positional_text_becomes_slug
+    req_ids: [HLR-0001]
+    hlr_only: true
+    description: Positional text becomes a lowercase slug with hyphens between words.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_success_writes_slug_and_newline_only
+    req_ids: [HLR-0001]
+    hlr_only: true
+    description: Success writes only the slug and one newline, with empty stderr and exit 0.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_digits_are_word_characters
+    req_ids: [HLR-0001]
+    hlr_only: true
+    description: ASCII digits are kept as part of words.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_separator_runs_become_one_hyphen
+    req_ids: [HLR-0001]
+    hlr_only: true
+    description: Any run of separators becomes one hyphen.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_edge_separators_add_no_hyphen
+    req_ids: [HLR-0001]
+    hlr_only: true
+    description: Separators at either end add no hyphen.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_non_ascii_characters_act_as_separators
+    req_ids: [HLR-0001]
+    hlr_only: true
+    description: Non-ASCII characters split words and never appear in the slug.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_non_ascii_uppercase_is_not_case_folded
+    req_ids: [HLR-0001]
+    hlr_only: true
+    description: Non-ASCII uppercase letters are separators, not lowercased letters.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_stdin_is_used_without_positional_argument
+    req_ids: [HLR-0001]
+    hlr_only: true
+    description: Stdin text is converted when no positional argument is given.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_stdin_trailing_newline_is_ignored
+    req_ids: [HLR-0001]
+    hlr_only: true
+    description: A trailing newline in stdin does not change the slug.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_stdin_is_decoded_as_utf8
+    req_ids: [HLR-0001]
+    hlr_only: true
+    description: UTF-8 stdin with non-ASCII characters is accepted and split at them.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_positional_wins_when_stdin_is_also_given
+    req_ids: [HLR-0001]
+    hlr_only: true
+    description: The positional argument wins when stdin is also present.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_max_len_cuts_slug_to_requested_length
+    req_ids: [HLR-0002]
+    hlr_only: true
+    description: Both --max-len N and --max-len=N cut the slug to N characters.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_max_len_applies_to_stdin_input
+    req_ids: [HLR-0001, HLR-0002]
+    hlr_only: true
+    description: --max-len also cuts slugs built from stdin.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_max_len_strips_trailing_hyphen_after_cut
+    req_ids: [HLR-0002]
+    hlr_only: true
+    description: A hyphen left at the cut end is removed.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_max_len_of_one_keeps_first_character
+    req_ids: [HLR-0002]
+    hlr_only: true
+    description: The smallest allowed --max-len keeps one character.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_max_len_above_length_keeps_slug
+    req_ids: [HLR-0002]
+    hlr_only: true
+    description: A --max-len at or above the slug length changes nothing.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_without_max_len_length_is_unlimited
+    req_ids: [HLR-0002]
+    hlr_only: true
+    description: Without --max-len a very long slug is written in full.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_unknown_flag_is_rejected
+    req_ids: [HLR-0003]
+    hlr_only: true
+    description: Unknown flags exit 2 with a stderr message and empty stdout.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_help_flags_are_rejected_as_unknown
+    req_ids: [HLR-0003]
+    hlr_only: true
+    description: -h and --help are unknown flags and exit 2.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_extra_positional_argument_is_rejected
+    req_ids: [HLR-0003]
+    hlr_only: true
+    description: More than one positional argument exits 2.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_invalid_utf8_stdin_is_rejected
+    req_ids: [HLR-0003]
+    hlr_only: true
+    description: Invalid UTF-8 on stdin exits 2 with a stderr message.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_invalid_max_len_values_are_rejected
+    req_ids: [HLR-0002, HLR-0003]
+    hlr_only: true
+    description: Zero, negative, signed, decimal, blank, and non-ASCII digit --max-len exit 2.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_hlr_non_ascii_only_input_is_rejected_as_empty
+    req_ids: [HLR-0001, HLR-0003]
+    hlr_only: true
+    description: Input with only non-ASCII characters gives an empty slug and exits 2.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_req0005_empty_positional_text_is_rejected
+    req_ids: [REQ-0005]
+    hlr_only: false
+    description: An empty positional argument exits 2 with stderr text and empty stdout.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_req0005_spaces_only_text_is_rejected
+    req_ids: [REQ-0005]
+    hlr_only: false
+    description: Spaces or tabs only exit 2 with stderr text and empty stdout.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_req0005_punctuation_only_text_is_rejected
+    req_ids: [REQ-0005]
+    hlr_only: false
+    description: Punctuation only exits 2 with stderr text and empty stdout.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_req0005_empty_stdin_is_rejected
+    req_ids: [REQ-0005]
+    hlr_only: false
+    description: Empty stdin exits 2 with stderr text and empty stdout.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_req0005_whitespace_only_stdin_is_rejected
+    req_ids: [REQ-0005]
+    hlr_only: false
+    description: Whitespace-only stdin exits 2 with stderr text and empty stdout.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_req0005_non_ascii_only_text_is_rejected
+    req_ids: [REQ-0005]
+    hlr_only: false
+    description: Non-ASCII-only positional text exits 2 with stderr text and empty stdout.
+  - test_id: holdout/tests/test_slugify_e2e.py::test_req0005_empty_slug_with_max_len_is_rejected
+    req_ids: [REQ-0005]
+    hlr_only: false
+    description: An empty slug still exits 2 when --max-len is set.
