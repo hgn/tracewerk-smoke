@@ -32,8 +32,17 @@ from factory.github import (
     mark_issue_halt,
     post_pr_comment,
     set_issue_status,
+    sync_kpi_dashboard_issue,
+    update_pr_body,
 )
 from factory.loop import StrikeTracker
+from factory.metrics import (
+    StepMetric,
+    build_ticket_metric,
+    format_kpi_dashboard,
+    load_ticket_metrics,
+    record_ticket_metric,
+)
 from factory.podman import (
     FACTORY_AGY_HOME,
     FACTORY_CLAUDE_HOME,
@@ -547,6 +556,39 @@ def ticket(
     changed: list[str] = []
     all_changed: set[str] = set()
 
+    def record_kpi(outcome: str, attempts_used: int) -> None:
+        if dry_run:
+            return
+        step_metrics = [
+            StepMetric(
+                role=s.role,
+                adapter=s.adapter,
+                model=s.model,
+                status=s.status,
+                elapsed_seconds=s.elapsed_seconds,
+                input_tokens=s.input_tokens,
+                output_tokens=s.output_tokens,
+                cost_usd=s.cost_usd,
+            )
+            for s in journal_steps
+        ]
+        metric = build_ticket_metric(
+            issue_number=issue,
+            issue_title=issue_title,
+            outcome=outcome,
+            attempts=attempts_used,
+            elapsed_seconds=time.monotonic() - ticket_start,
+            pr_url=pr_url,
+            steps=step_metrics,
+        )
+        record_ticket_metric(root, metric)
+        if not no_github:
+            try:
+                dashboard = format_kpi_dashboard(root.name, load_ticket_metrics(root))
+                sync_kpi_dashboard_issue(root, dashboard)
+            except RuntimeError as kpi_exc:
+                typer.echo(f"WARNING: failed to sync KPI dashboard issue: {kpi_exc}", err=True)
+
     def halt_on_step_error(role: str, started_at: float, attempt_num: int, exc: Exception) -> None:
         cfg = roles_cfg.roles[role]
         raw_err = str(exc).strip()
@@ -558,14 +600,24 @@ def ticket(
                 model=cfg.model,
                 status="error",
                 elapsed_seconds=time.monotonic() - started_at,
-                detail=err_line[:120],
+                detail=err_line[:240],
             )
         )
-        journal_md = format_execution_journal(issue, branch, attempt_num, changed, journal_steps)
+        journal_md = format_execution_journal(
+            issue,
+            branch,
+            attempt_num,
+            sorted(all_changed) or changed,
+            journal_steps,
+            reviewer_verdict="changes_requested",
+            auto_merge_status="halted",
+        )
         if not no_github:
             mark_issue_halt(root, issue, role, err_line, journal_md=journal_md)
             if pr_url:
-                post_pr_comment(root, pr_url, journal_md)
+                update_pr_body(root, pr_url, f"Closes #{issue}\n\n{journal_md}")
+                post_pr_comment(root, pr_url, f"Run halted on `{role}` error: {err_line}")
+        record_kpi("error", attempt_num)
         typer.echo(f"HALT (error) in {role} for issue #{issue}: {err_line}", err=True)
         raise typer.Exit(code=2)
 
@@ -628,15 +680,26 @@ def ticket(
             model=plan_cfg.model,
             status=str(plan_payload.get("status", "unknown")),
             elapsed_seconds=time.monotonic() - t0,
-            detail=str(plan_payload.get("summary", ""))[:120],
+            detail=str(plan_payload.get("summary", ""))[:400],
             usage=plan_usage.format_compact(),
+            input_tokens=plan_usage.input_tokens or 0,
+            output_tokens=plan_usage.output_tokens or 0,
+            cost_usd=plan_usage.cost_usd or 0.0,
         )
     )
     if plan_payload.get("status") == "halt":
         reason = str(plan_payload.get("summary", "planner halted"))
         if not no_github:
-            journal_md = format_execution_journal(issue, branch, 0, changed, journal_steps)
+            journal_md = format_execution_journal(
+                issue,
+                branch,
+                0,
+                changed,
+                journal_steps,
+                auto_merge_status="halted",
+            )
             mark_issue_halt(root, issue, "planner", reason, journal_md=journal_md)
+        record_kpi("halt", 0)
         typer.echo(f"HALT in planner: {reason}", err=True)
         raise typer.Exit(code=2)
 
@@ -691,17 +754,26 @@ def ticket(
                 model=impl_cfg.model,
                 status=str(impl_payload.get("status", "unknown")),
                 elapsed_seconds=time.monotonic() - t_impl,
-                detail=f"attempt {attempt}: {str(impl_payload.get('summary', ''))[:100]}",
+                detail=f"Attempt {attempt}: {str(impl_payload.get('summary', ''))[:360]}",
                 usage=impl_usage.format_compact(),
+                input_tokens=impl_usage.input_tokens or 0,
+                output_tokens=impl_usage.output_tokens or 0,
+                cost_usd=impl_usage.cost_usd or 0.0,
             )
         )
         if impl_payload.get("status") == "halt":
             reason = str(impl_payload.get("summary", "implementer halted"))
             if not no_github:
                 journal_md = format_execution_journal(
-                    issue, branch, attempt, tracked_files, journal_steps
+                    issue,
+                    branch,
+                    attempt,
+                    tracked_files,
+                    journal_steps,
+                    auto_merge_status="halted",
                 )
                 mark_issue_halt(root, issue, "implementer", reason, journal_md=journal_md)
+            record_kpi("halt", attempt)
             typer.echo(f"HALT in implementer: {reason}", err=True)
             raise typer.Exit(code=2)
 
@@ -759,8 +831,11 @@ def ticket(
                 model=rev_cfg.model,
                 status=str(rev_payload.get("status", "unknown")),
                 elapsed_seconds=time.monotonic() - t_rev,
-                detail=f"attempt {attempt}: {str(rev_payload.get('summary', ''))[:100]}",
+                detail=f"Attempt {attempt}: {str(rev_payload.get('summary', ''))[:360]}",
                 usage=rev_usage.format_compact(),
+                input_tokens=rev_usage.input_tokens or 0,
+                output_tokens=rev_usage.output_tokens or 0,
+                cost_usd=rev_usage.cost_usd or 0.0,
             )
         )
         if rev_payload.get("status") == "ok":
@@ -770,31 +845,33 @@ def ticket(
                         issue,
                         branch,
                         attempt,
-                        changed,
+                        tracked_files,
                         journal_steps,
                         reviewer_verdict="approved",
                         auto_merge_status="skipped (--no-auto-merge)",
                     )
-                    post_pr_comment(root, pr_url, final_journal)
+                    update_pr_body(root, pr_url, f"Closes #{issue}\n\n{final_journal}")
                 else:
                     auto_ok, auto_detail = enable_pr_auto_merge(root, pr_url)
                     final_journal = format_execution_journal(
                         issue,
                         branch,
                         attempt,
-                        changed,
+                        tracked_files,
                         journal_steps,
                         reviewer_verdict="approved",
                         auto_merge_status="enabled" if auto_ok else f"failed ({auto_detail})",
                     )
-                    post_pr_comment(root, pr_url, final_journal)
+                    update_pr_body(root, pr_url, f"Closes #{issue}\n\n{final_journal}")
                     if not auto_ok:
+                        record_kpi("approved", attempt)
                         typer.echo(
                             f"ERROR: issue #{issue} approved by reviewer on attempt {attempt}, "
                             f"but GitHub auto-merge failed: {auto_detail}",
                             err=True,
                         )
                         raise typer.Exit(code=1)
+            record_kpi("approved", attempt)
             suffix = (
                 " (awaiting human merge)."
                 if no_auto_merge
@@ -825,7 +902,8 @@ def ticket(
                 )
                 mark_issue_halt(root, issue, "reviewer", reason, journal_md=halt_journal)
                 if pr_url:
-                    post_pr_comment(root, pr_url, halt_journal)
+                    update_pr_body(root, pr_url, f"Closes #{issue}\n\n{halt_journal}")
+            record_kpi("halt", attempt)
             typer.echo(f"HALT: issue #{issue} hit {reason}", err=True)
             raise typer.Exit(code=2)
         feedback = json.dumps(findings_list)
@@ -843,9 +921,32 @@ def ticket(
         )
         mark_issue_halt(root, issue, "coordinator", reason, journal_md=halt_journal)
         if pr_url:
-            post_pr_comment(root, pr_url, halt_journal)
+            update_pr_body(root, pr_url, f"Closes #{issue}\n\n{halt_journal}")
+    record_kpi("halt", loop_budget.max_iterations_per_ticket)
     typer.echo(f"HALT: issue #{issue} {reason}.", err=True)
     raise typer.Exit(code=2)
+
+
+@app.command()
+def kpi(
+    sync_github: Annotated[
+        bool,
+        typer.Option("--sync-github", help="Update the pinned [DASHBOARD] Factory KPIs issue"),
+    ] = False,
+    repo_root: Annotated[Path | None, typer.Option("--repo-root")] = None,
+) -> None:
+    """Display central factory KPIs (first-pass yield, HALT rate, durations, tokens, cost)."""
+    root = _root(repo_root)
+    metrics = load_ticket_metrics(root)
+    dashboard = format_kpi_dashboard(root.name, metrics)
+    typer.echo(dashboard)
+    if sync_github:
+        try:
+            url = sync_kpi_dashboard_issue(root, dashboard)
+        except RuntimeError as exc:
+            typer.echo(f"ERROR: {exc}", err=True)
+            raise typer.Exit(code=1) from None
+        typer.echo(f"Synced KPI dashboard issue: {url}", err=True)
 
 
 @app.command()
